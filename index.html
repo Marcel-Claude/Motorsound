@@ -199,11 +199,13 @@ input[type=range]:disabled { opacity: 0.6; }
     <div class="gauge-wrap">
       <div class="row" style="padding:0 4px 8px">
         <button id="obdBtn" type="button" class="primary">Mit OBD-Adapter verbinden</button>
+        <button id="obdForget" type="button" hidden>Adapter vergessen</button>
       </div>
       <div class="readout"><span>Motor <b id="obdRpm">–</b></span><span>Tempo <b id="obdSpeed">–</b></span><span>Pedal <b id="obdGas">–</b></span></div>
       <div class="readout"><span id="obdStatus">Nicht verbunden</span><span><b id="obdRate">–</b></span></div>
     </div>
     <p class="hint">Der Adapter muss Bluetooth LE (BLE) können. Auf dem iPhone öffnest du die Seite dazu in Bluefy, in Safari gibt es kein Web Bluetooth. Wenn verbunden, steuern Drehzahl und Gaspedal des Autos den Sound. Die Slider auf „Fahren“ sind dann gesperrt.</p>
+    <p class="hint">Die App merkt sich den zuletzt verbundenen Adapter. Beim nächsten Öffnen verbindet sie sich von selbst, sobald er in Reichweite ist. Reißt die Verbindung ab (z. B. Zündung aus und wieder an), verbindet sie sich ebenfalls neu. Den Sound startest du dann mit einem Tippen irgendwo. Mit „Adapter vergessen“ wählst du einen anderen.</p>
   </section>
 
   <section id="view-kamera" class="view" aria-label="Kamera">
@@ -877,8 +879,12 @@ input[type=range]:disabled { opacity: 0.6; }
     buf: "", waiter: null, suffix: "1",
     rpm: 0, speed: 0, load: 0.05, gasPid: null, gMin: 0, gSpan: 70,
     hist: [], slope: 0, lastT: 0, count: 0, countPrev: 0, rate: 0, nextShow: 0,
-    stopped: false, wake: null
+    stopped: false, wake: null,
+    // Automatisch verbinden: known = gemerkter Adapter, auto = Verbindungsversuche laufen,
+    // gen = Zähler, mit dem alte Versuche merken, dass sie abgebrochen wurden
+    known: null, auto: false, gen: 0, stopWait: null, wakeRetry: null, info: ""
   };
+  var OBD_DEV_KEY = "motorsound.obdDevice";
   // Bekannte UART-Dienste gängiger BLE-OBD-Adapter. Web Bluetooth erlaubt nur gelistete Dienste.
   var OBD_SERVICES = [
     "0000fff0-0000-1000-8000-00805f9b34fb",
@@ -930,19 +936,23 @@ input[type=range]:disabled { opacity: 0.6; }
 
   function clamp01(x) { return Math.max(0, Math.min(1, x)); }
 
-  async function obdInit() {
-    await obdSend("ATZ", 3000);
+  function obdCheck(gen) { if (obd.gen !== gen) throw new Error("Abgebrochen"); }
+
+  async function obdInit(gen) {
+    // Nach jedem Befehl prüfen, ob der Versuch inzwischen abgebrochen wurde
+    async function send(cmd, timeout) { var res = await obdSend(cmd, timeout); obdCheck(gen); return res; }
+    await send("ATZ", 3000);
     var cmds = ["ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATSP0"];
-    for (var i = 0; i < cmds.length; i++) await obdSend(cmds[i], 1500);
-    var r = await obdSend("0100", 8000);
+    for (var i = 0; i < cmds.length; i++) await send(cmds[i], 1500);
+    var r = await send("0100", 8000);
     if (!/4100/.test(r)) throw new Error("Keine Antwort vom Auto (Zündung an?)");
-    var t = await obdSend("010C1", 1500);
+    var t = await send("010C1", 1500);
     obd.suffix = /410C[0-9A-F]{4}/.test(t) ? "1" : "";
     // Gaspedal: erste PID, die antwortet
     var pids = [["0111", 14, 56], ["0149", 0, 80], ["015A", 0, 80], ["0104", 20, 70]];
     obd.gasPid = null;
     for (var k = 0; k < pids.length; k++) {
-      var g = await obdSend(pids[k][0], 1500);
+      var g = await send(pids[k][0], 1500);
       if (new RegExp("41" + pids[k][0].slice(2) + "[0-9A-F]{2}").test(g)) {
         obd.gasPid = pids[k][0]; obd.gMin = pids[k][1]; obd.gSpan = pids[k][2];
         break;
@@ -965,9 +975,9 @@ input[type=range]:disabled { opacity: 0.6; }
     obd.rpm = v; obd.lastT = now; obd.count++;
   }
 
-  async function obdLoop() {
+  async function obdLoop(gen) {
     var n = 0;
-    while (obd.active) {
+    while (obd.active && obd.gen === gen) {
       try {
         var r = await obdSend("010C" + obd.suffix, 1000);
         var m = r.match(/410C([0-9A-F]{2})([0-9A-F]{2})/);
@@ -988,6 +998,11 @@ input[type=range]:disabled { opacity: 0.6; }
         }
         n++;
       } catch (e) { break; }
+    }
+    // Schleife wegen eines Fehlers beendet, obwohl noch verbunden: wie einen Verbindungsabbruch behandeln
+    if (obd.active && obd.gen === gen) {
+      try { obd.dev.gatt.disconnect(); } catch (e) {}
+      obdLost();
     }
   }
 
@@ -1019,14 +1034,192 @@ input[type=range]:disabled { opacity: 0.6; }
     }
   }
 
+  // ---- Zuletzt verbundenen Adapter merken und automatisch verbinden ----
+  function obdSaved() {
+    try { var s = JSON.parse(localStorage.getItem(OBD_DEV_KEY)); return s && s.id ? s : null; } catch (e) { return null; }
+  }
+  function obdRemember(dev) {
+    try { localStorage.setItem(OBD_DEV_KEY, JSON.stringify({ id: dev.id, name: dev.name || "" })); } catch (e) {}
+  }
+  function obdName(dev) { return (dev && dev.name) || (obdSaved() || {}).name || "Adapter"; }
+  function obdErr(e) { return e && e.message ? e.message : String(e); }
+
+  function obdButtons() {
+    var b = $("obdBtn");
+    if (obd.active) b.textContent = "Verbindung trennen";
+    else if (obd.auto) b.textContent = "Abbrechen";
+    else b.textContent = obd.known ? "Mit " + obdName(obd.known) + " verbinden" : "Mit OBD-Adapter verbinden";
+    $("obdForget").hidden = !obdSaved();
+  }
+
+  // Statuszeile bei bestehender Verbindung; ohne laufenden Ton den Hinweis zum Antippen zeigen
+  function obdShowInfo() {
+    if (obd.active) obdStatus(obd.info + (running || ctx ? "" : ". Tippe irgendwo, um den Sound zu starten"));
+  }
+
+  // Beim automatischen Verbinden fehlt ein Antippen, ohne das der Browser keinen Ton erlaubt.
+  // Deshalb startet der Sound beim ersten Tippen irgendwo auf der Seite. Nur wenn der Ton
+  // noch nie lief: Wer ihn selbst gestoppt hat, soll ihn nicht aus Versehen wieder starten.
+  var UNLOCK_EVS = ["click", "touchend", "keydown"];
+  function obdUnlock() {
+    for (var i = 0; i < UNLOCK_EVS.length; i++) document.removeEventListener(UNLOCK_EVS[i], obdUnlock, true);
+    ensureRunning().then(obdShowInfo).catch(function () {});
+  }
+  function obdArmAudio() {
+    if (running || ctx) return;
+    for (var i = 0; i < UNLOCK_EVS.length; i++) document.addEventListener(UNLOCK_EVS[i], obdUnlock, true);
+  }
+
+  function obdWakeLock() {
+    if (!navigator.wakeLock || !obd.active || document.hidden) return;
+    if (obd.wake && !obd.wake.released) return;
+    navigator.wakeLock.request("screen").then(function (l) { obd.wake = l; }).catch(function () {});
+  }
+
+  // Wartet, bis der Adapter in Reichweite ist (Funkpaket empfangen), höchstens ms Millisekunden.
+  // Browser ohne watchAdvertisements versuchen es direkt.
+  function obdWaitAdv(dev, ms) {
+    return new Promise(function (resolve) {
+      if (!dev.watchAdvertisements || dev.gatt.connected) { resolve(); return; }
+      var ctl = window.AbortController ? new AbortController() : null, done = false;
+      function finish() {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        dev.removeEventListener("advertisementreceived", finish);
+        if (obd.stopWait === finish) obd.stopWait = null;
+        try { if (ctl) ctl.abort(); } catch (e) {}
+        resolve();
+      }
+      var timer = setTimeout(finish, ms);
+      obd.stopWait = finish;
+      dev.addEventListener("advertisementreceived", finish);
+      try { Promise.resolve(dev.watchAdvertisements(ctl ? { signal: ctl.signal } : undefined)).catch(finish); }
+      catch (e) { finish(); }
+    });
+  }
+
+  // Pause zwischen zwei Versuchen; obd.wakeRetry beendet sie vorzeitig
+  function obdSleep(ms) {
+    return new Promise(function (resolve) {
+      var timer = setTimeout(done, ms);
+      function done() { clearTimeout(timer); if (obd.wakeRetry === done) obd.wakeRetry = null; resolve(); }
+      obd.wakeRetry = done;
+    });
+  }
+
+  // Verbindet mit einem Gerät, für das schon eine Erlaubnis besteht (ohne Auswahlfenster)
+  async function obdAttach(dev, gen) {
+    if (obd.dev !== dev) {
+      if (obd.dev) obd.dev.removeEventListener("gattserverdisconnected", obdLost);
+      dev.addEventListener("gattserverdisconnected", obdLost);
+      obd.dev = dev;
+    }
+    var server = await dev.gatt.connect();
+    obdCheck(gen);
+    var services = await server.getPrimaryServices();
+    var wch = null, nch = null;
+    for (var i = 0; i < services.length && !(wch && nch); i++) {
+      var chars = await services[i].getCharacteristics();
+      var w = null, nn = null;
+      for (var j = 0; j < chars.length; j++) {
+        var p = chars[j].properties;
+        if (!nn && p.notify) nn = chars[j];
+        if (!w && (p.write || p.writeWithoutResponse)) w = chars[j];
+      }
+      if (w && nn) { wch = w; nch = nn; }
+    }
+    obdCheck(gen);
+    if (!wch || !nch) throw new Error("Kein passender Datenkanal am Adapter gefunden");
+    if (obd.nch && obd.nch !== nch) obd.nch.removeEventListener("characteristicvaluechanged", obdOnData);
+    obd.wch = wch; obd.nch = nch;
+    obd.useNoResp = !!wch.properties.writeWithoutResponse;
+    await nch.startNotifications();
+    nch.addEventListener("characteristicvaluechanged", obdOnData);
+    // Datenkanal gefunden: das ist ein OBD-Adapter, also merken
+    obd.known = dev;
+    obdRemember(dev);
+    obdButtons();
+    obd.buf = "";
+    obdStatus("Initialisiere …");
+    await obdInit(gen);
+    obdCheck(gen);
+  }
+
+  function obdStart(dev) {
+    stopDemo();
+    if (cam.drive) camSetDrive(false);
+    obd.rpm = 0; obd.slope = 0; obd.hist = []; obd.count = 0; obd.countPrev = 0; obd.lastT = performance.now();
+    obd.stopped = false;
+    obd.auto = false;
+    obd.active = true;
+    $("rpm").disabled = true; $("load").disabled = true;
+    obdButtons();
+    obd.info = "Verbunden mit " + obdName(dev) + (obd.gasPid ? ", Pedal: " + obd.gasPid : ", kein Pedalwert");
+    obdShowInfo();
+    obdArmAudio();
+    obdWakeLock();
+    obdLoop(obd.gen);
+  }
+
+  // Verbindungsversuche mit einem Gerät. Ein gemerkter Adapter wird so lange erneut versucht,
+  // bis es klappt oder auf „Abbrechen“ getippt wird. fresh = gerade im Auswahlfenster gewählt.
+  async function obdRun(dev, fresh) {
+    var gen = ++obd.gen, tries = 0;
+    obd.auto = true;
+    obdButtons();
+    while (obd.gen === gen) {
+      if (document.hidden) { await obdSleep(2000); continue; }
+      try {
+        if (!fresh || tries > 0) {
+          obdStatus("Suche " + obdName(dev) + " …");
+          await obdWaitAdv(dev, 8000);
+          obdCheck(gen);
+        }
+        obdStatus("Verbinde mit " + obdName(dev) + " …");
+        await obdAttach(dev, gen);
+        obdStart(dev);
+        return;
+      } catch (e) {
+        if (obd.gen !== gen) return;
+        try { if (dev.gatt.connected) dev.gatt.disconnect(); } catch (e2) {}
+        if (obd.known !== dev) {
+          // Frisch gewähltes Gerät ohne OBD-Datenkanal: nicht endlos weiter versuchen
+          obd.auto = false;
+          obdButtons();
+          obdStatus("Fehler: " + obdErr(e));
+          return;
+        }
+        tries++;
+        var why = e && e.name === "Error" ? obdErr(e) : obdName(dev) + " nicht erreichbar";
+        obdStatus(why + ". Neuer Versuch …");
+        await obdSleep(Math.min(10000, 2000 * tries));
+      }
+    }
+  }
+
+  function obdCancel(msg) {
+    obd.gen++;
+    obd.auto = false;
+    if (obd.stopWait) obd.stopWait();
+    if (obd.wakeRetry) obd.wakeRetry();
+    try { if (obd.dev && obd.dev.gatt.connected) obd.dev.gatt.disconnect(); } catch (e) {}
+    obdButtons();
+    if (msg) obdStatus(msg);
+  }
+
   function obdLost() {
     var was = obd.active;
     obd.active = false;
-    $("obdBtn").textContent = "Mit OBD-Adapter verbinden";
-    $("rpm").disabled = false; $("load").disabled = false;
+    $("rpm").disabled = cam.drive; $("load").disabled = cam.drive;
     if (master && ctx) master.gain.setTargetAtTime(+$("vol").value / 100, ctx.currentTime, 0.05);
     if (obd.wake) { try { obd.wake.release(); } catch (e) {} obd.wake = null; }
-    if (was) obdStatus("Verbindung getrennt");
+    obdButtons();
+    if (!was) return;
+    // Unerwartet getrennt (z. B. Zündung aus): gemerkten Adapter von selbst wieder verbinden
+    if (obd.known && !obd.auto) {
+      obdStatus("Verbindung getrennt, verbinde neu …");
+      obdRun(obd.known, false);
+    } else obdStatus("Verbindung getrennt");
   }
 
   async function obdConnect() {
@@ -1034,59 +1227,74 @@ input[type=range]:disabled { opacity: 0.6; }
       obdStatus("Kein Web Bluetooth in diesem Browser. Bitte in Bluefy öffnen.");
       return;
     }
-    var audioReady = ensureRunning();
+    // Wir sind im Antippen: Ton jetzt freischalten
+    ensureRunning().then(obdShowInfo).catch(function () {});
+    if (obd.known) { obdRun(obd.known, false); return; }
+    var dev;
     try {
       obdStatus("Suche Adapter …");
-      var dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: OBD_SERVICES });
-      dev.addEventListener("gattserverdisconnected", obdLost);
-      obd.dev = dev;
-      obdStatus("Verbinde mit " + (dev.name || "Adapter") + " …");
-      var server = await dev.gatt.connect();
-      var services = await server.getPrimaryServices();
-      var wch = null, nch = null;
-      for (var i = 0; i < services.length && !(wch && nch); i++) {
-        var chars = await services[i].getCharacteristics();
-        var w = null, nn = null;
-        for (var j = 0; j < chars.length; j++) {
-          var p = chars[j].properties;
-          if (!nn && p.notify) nn = chars[j];
-          if (!w && (p.write || p.writeWithoutResponse)) w = chars[j];
-        }
-        if (w && nn) { wch = w; nch = nn; }
-      }
-      if (!wch || !nch) throw new Error("Kein passender Datenkanal am Adapter gefunden");
-      obd.wch = wch; obd.nch = nch;
-      obd.useNoResp = !!wch.properties.writeWithoutResponse;
-      await nch.startNotifications();
-      nch.addEventListener("characteristicvaluechanged", obdOnData);
-      obd.buf = "";
-      obdStatus("Initialisiere …");
-      await obdInit();
-      await audioReady;
-      stopDemo();
-      obd.rpm = 0; obd.slope = 0; obd.hist = []; obd.count = 0; obd.countPrev = 0; obd.lastT = performance.now();
-      obd.stopped = false;
-      obd.active = true;
-      $("rpm").disabled = true; $("load").disabled = true;
-      $("obdBtn").textContent = "Verbindung trennen";
-      obdStatus("Verbunden" + (obd.gasPid ? ", Pedal: " + obd.gasPid : ", kein Pedalwert"));
-      if (navigator.wakeLock) navigator.wakeLock.request("screen").then(function (l) { obd.wake = l; }).catch(function () {});
-      obdLoop();
+      dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: OBD_SERVICES });
     } catch (e) {
-      obd.active = false;
-      obdStatus(e && e.name === "NotFoundError" ? "Abgebrochen" : "Fehler: " + (e && e.message ? e.message : e));
-      try { if (obd.dev && obd.dev.gatt.connected) obd.dev.gatt.disconnect(); } catch (e2) {}
+      obdStatus(e && e.name === "NotFoundError" ? "Abgebrochen" : "Fehler: " + obdErr(e));
+      return;
     }
+    obdRun(dev, true);
   }
+
+  // Beim Öffnen der App: gemerkten Adapter suchen und automatisch verbinden
+  async function obdStartup() {
+    obdButtons();
+    var saved = obdSaved();
+    if (!saved || !navigator.bluetooth) return;
+    if (!navigator.bluetooth.getDevices) {
+      obdStatus("Gemerkt: " + (saved.name || "Adapter") + ". Automatisch verbinden kann dieser Browser nicht, tippe auf den Knopf.");
+      return;
+    }
+    try {
+      var list = await navigator.bluetooth.getDevices(), dev = null, byName = [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].id === saved.id) { dev = list[i]; break; }
+        if (saved.name && list[i].name === saved.name) byName.push(list[i]);
+      }
+      if (!dev && byName.length === 1) dev = byName[0];
+      if (!dev) {
+        obdStatus("Gemerkter Adapter " + (saved.name || "") + " nicht gefunden, bitte neu verbinden.");
+        return;
+      }
+      if (obd.active || obd.auto) return;
+      obd.known = dev;
+      obdRun(dev, false);
+    } catch (e) {}
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) return;
+    if (obd.auto && obd.wakeRetry) obd.wakeRetry();   // App wieder vorne: sofort neu versuchen
+    obdWakeLock();
+  });
 
   $("obdBtn").addEventListener("click", function () {
     if (obd.active) {
       obd.active = false;
-      try { obd.dev.gatt.disconnect(); } catch (e) {}
+      obdCancel("Getrennt");
       obdLost();
       return;
     }
+    if (obd.auto) { obdCancel("Abgebrochen"); return; }
     obdConnect();
+  });
+
+  $("obdForget").addEventListener("click", function () {
+    var dev = obd.known || obd.dev;
+    obd.active = false;
+    obdCancel();
+    obdLost();
+    obd.known = null;
+    try { localStorage.removeItem(OBD_DEV_KEY); } catch (e) {}
+    // Erlaubnis im Browser zurücknehmen, wo das geht
+    if (dev && dev.forget) Promise.resolve().then(function () { return dev.forget(); }).catch(function () {});
+    obdButtons();
+    obdStatus("Adapter vergessen");
   });
 
   $("power").addEventListener("click", function () {
@@ -1347,6 +1555,7 @@ input[type=range]:disabled { opacity: 0.6; }
   })();
   window.addEventListener("hashchange", function () { showView(location.hash.replace("#", "")); });
   showView(location.hash.replace("#", ""));
+  obdStartup();
 
   requestAnimationFrame(frame);
 })();

@@ -308,6 +308,9 @@ input[type=range]:disabled { opacity: 0.6; }
   var state = { rpm: 800, load: 0.1 };
   var target = { rpm: 800, load: 0.1 };
   var ctx = null, master = null, running = false, demo = null;
+  // outGain = Hauptregler am Ende, wantSound = der Ton soll laufen (nur „Sound stoppen“ setzt das zurück),
+  // audioTok = Zähler, damit ein verspätetes Starten oder Anhalten kein neueres überschreibt
+  var outGain = null, wantSound = false, audioTok = 0;
   var duck = 1, rpmHist = [], shiftCool = 0, prevLoad = 0.1;
 
   function buildTicks() {
@@ -353,7 +356,12 @@ input[type=range]:disabled { opacity: 0.6; }
       cc[ci] = cx < 0 ? -cy : cy;
     }
     clip.curve = cc; clip.oversample = "4x";
-    limiter.connect(clipIn); clipIn.connect(clip); clip.connect(ctx.destination);
+    // Hauptregler ganz am Ende: Der Ton wird vor jedem Anhalten hierüber stumm geschaltet.
+    // Hart abgeschnitten (mitten im Signal) spielen manche Handys den letzten Schnipsel
+    // in Dauerschleife ab, und das ist ohrenbetäubend laut.
+    outGain = ctx.createGain(); outGain.gain.value = 0;
+    limiter.connect(clipIn); clipIn.connect(clip); clip.connect(outGain); outGain.connect(ctx.destination);
+    ctx.onstatechange = onAudioState;
     buildPopChain();
     buildSynth();
     buildCharger();
@@ -615,12 +623,82 @@ input[type=range]:disabled { opacity: 0.6; }
 
   function ensureRunning() {
     if (!ctx) buildAudio();
+    wantSound = true;
     if (running) return Promise.resolve();
+    var tok = ++audioTok;
     return ctx.resume().then(function () {
-      running = true;
-      $("power").textContent = "Sound stoppen";
+      if (tok !== audioTok || !wantSound) return;   // inzwischen wieder gestoppt
+      soundOn();
     });
   }
+
+  function soundOn() {
+    running = true;
+    disarmTapStart();
+    fadeIn();
+    $("power").textContent = "Sound stoppen";
+  }
+
+  function fadeIn() {
+    var t = ctx.currentTime;
+    outGain.gain.cancelScheduledValues(t);
+    outGain.gain.setTargetAtTime(1, t, 0.04);
+  }
+  function muteOut(tc) {
+    if (!outGain) return;
+    var t = ctx.currentTime;
+    outGain.gain.cancelScheduledValues(t);
+    outGain.gain.setTargetAtTime(0, t, tc || 0.003);
+  }
+
+  // Ton anhalten: erst ausblenden, dann ein paar stille Blöcke ausgeben, erst danach anhalten.
+  // soft = hörbares Ausblenden (Knopf), sonst fast sofort stumm (App wird verlassen).
+  function stopSound(soft) {
+    if (!ctx) return;
+    var tok = ++audioTok;
+    running = false;
+    $("power").textContent = "Sound starten";
+    muteOut(soft ? 0.025 : 0.003);
+    setTimeout(function () {
+      if (tok === audioTok && !running && ctx.state === "running") ctx.suspend().catch(function () {});
+    }, soft ? 250 : 120);
+  }
+
+  // Das System hält den Ton an (Anruf, App im Hintergrund) oder gibt ihn wieder frei
+  function onAudioState() {
+    if (ctx.state !== "running") {
+      muteOut();
+      if (running) { running = false; $("power").textContent = "Sound starten"; }
+    } else if (wantSound && !running && !document.hidden) {
+      soundOn();
+    }
+  }
+
+  // Nach dem Zurückkehren in die App startet der Ton wieder. Lässt der Browser das ohne
+  // Antippen nicht zu, reicht ein Tippen irgendwo.
+  var TAP_EVS = ["click", "touchend", "keydown"];
+  function tapStart() {
+    disarmTapStart();
+    ensureRunning().then(obdShowInfo).catch(function () {});
+  }
+  function armTapStart() {
+    for (var i = 0; i < TAP_EVS.length; i++) document.addEventListener(TAP_EVS[i], tapStart, true);
+  }
+  function disarmTapStart() {
+    for (var i = 0; i < TAP_EVS.length; i++) document.removeEventListener(TAP_EVS[i], tapStart, true);
+  }
+
+  // App verlassen, gesperrt oder geschlossen: sofort stumm und anhalten
+  function onPageHide() { if (ctx && running) stopSound(false); }
+  function onPageShow() {
+    if (!ctx || !wantSound || running) return;
+    armTapStart();
+    ensureRunning().catch(function () {});
+  }
+  document.addEventListener("visibilitychange", function () { if (document.hidden) onPageHide(); else onPageShow(); });
+  window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pageshow", function () { if (!document.hidden) onPageShow(); });
+  document.addEventListener("freeze", onPageHide);
 
   function sstep(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
 
@@ -1060,14 +1138,9 @@ input[type=range]:disabled { opacity: 0.6; }
   // Beim automatischen Verbinden fehlt ein Antippen, ohne das der Browser keinen Ton erlaubt.
   // Deshalb startet der Sound beim ersten Tippen irgendwo auf der Seite. Nur wenn der Ton
   // noch nie lief: Wer ihn selbst gestoppt hat, soll ihn nicht aus Versehen wieder starten.
-  var UNLOCK_EVS = ["click", "touchend", "keydown"];
-  function obdUnlock() {
-    for (var i = 0; i < UNLOCK_EVS.length; i++) document.removeEventListener(UNLOCK_EVS[i], obdUnlock, true);
-    ensureRunning().then(obdShowInfo).catch(function () {});
-  }
   function obdArmAudio() {
     if (running || ctx) return;
-    for (var i = 0; i < UNLOCK_EVS.length; i++) document.addEventListener(UNLOCK_EVS[i], obdUnlock, true);
+    armTapStart();
   }
 
   function obdWakeLock() {
@@ -1299,10 +1372,9 @@ input[type=range]:disabled { opacity: 0.6; }
 
   $("power").addEventListener("click", function () {
     if (!running) { ensureRunning(); return; }
-    ctx.suspend().then(function () {
-      running = false;
-      $("power").textContent = "Sound starten";
-    });
+    wantSound = false;
+    disarmTapStart();
+    stopSound(true);
   });
 
   $("demo").addEventListener("click", function () {

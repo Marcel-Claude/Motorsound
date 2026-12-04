@@ -204,7 +204,7 @@ input[type=range]:disabled { opacity: 0.6; }
       <div class="readout"><span>Motor <b id="obdRpm">–</b></span><span>Tempo <b id="obdSpeed">–</b></span><span>Pedal <b id="obdGas">–</b></span></div>
       <div class="readout"><span id="obdStatus">Nicht verbunden</span><span><b id="obdRate">–</b></span></div>
     </div>
-    <p class="hint">Der Adapter muss Bluetooth LE (BLE) können. Auf dem iPhone öffnest du die Seite dazu in Bluefy, in Safari gibt es kein Web Bluetooth. Wenn verbunden, steuern Drehzahl und Gaspedal des Autos den Sound. Die Slider auf „Fahren“ sind dann gesperrt.</p>
+    <p class="hint">Der Adapter muss Bluetooth LE (BLE) können. Auf dem iPhone öffnest du die Seite dazu in Bluefy, in Safari gibt es kein Web Bluetooth. Wenn verbunden, steuern Drehzahl und Gaspedal des Autos den Sound. Die Slider auf „Fahren“ sind dann gesperrt. Geht der Motor aus, verstummt der Sound komplett und kommt beim nächsten Motorstart wieder.</p>
     <p class="hint">Die App merkt sich den zuletzt verbundenen Adapter. Beim nächsten Öffnen verbindet sie sich von selbst, sobald er in Reichweite ist. Reißt die Verbindung ab (z. B. Zündung aus und wieder an), verbindet sie sich ebenfalls neu. Den Sound startest du dann mit einem Tippen irgendwo. Mit „Adapter vergessen“ wählst du einen anderen.</p>
   </section>
 
@@ -311,6 +311,8 @@ input[type=range]:disabled { opacity: 0.6; }
   // outGain = Hauptregler am Ende, wantSound = der Ton soll laufen (nur „Sound stoppen“ setzt das zurück),
   // audioTok = Zähler, damit ein verspätetes Starten oder Anhalten kein neueres überschreibt
   var outGain = null, wantSound = false, audioTok = 0;
+  // engineOff = Motor laut OBD aus: dann ist alles stumm (Motor, Pops, Turbo/Kompressor)
+  var engineOff = false;
   var duck = 1, rpmHist = [], shiftCool = 0, prevLoad = 0.1;
 
   function buildTicks() {
@@ -339,7 +341,7 @@ input[type=range]:disabled { opacity: 0.6; }
     master.connect(comp);
     // Nach dem Kompressor: Pops kommen hier dazu, damit der Motor sie nicht wegdrückt.
     // Ein Limiter ganz am Ende verhindert Übersteuern.
-    outBus = ctx.createGain();
+    outBus = ctx.createGain(); outBus.gain.value = engineOff ? 0 : 1;   // Motor-aus-Schalter für alles
     var limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -2; limiter.knee.value = 0; limiter.ratio.value = 20;
     limiter.attack.value = 0.002; limiter.release.value = 0.12;
@@ -888,6 +890,8 @@ input[type=range]:disabled { opacity: 0.6; }
     if (demo) demoStep(now);
     else if (obd.active) obdStep(now);
     else if (cam.drive) camStep2(now);
+    updateEngineGate(now);
+    var live = running && !engineOff;            // Motor aus: keine Schaltschläge und Pops auslösen
     if (!isFinite(target.rpm)) target.rpm = 800;
     if (!isFinite(target.load)) target.load = 0.1;
     state.rpm += (target.rpm - state.rpm) * (1 - Math.exp(-dt * (obd.active ? 18 : cam.drive ? 14 : 10)));
@@ -899,7 +903,7 @@ input[type=range]:disabled { opacity: 0.6; }
     while (rpmHist.length > 2 && now - rpmHist[1][0] > 350) rpmHist.shift();
     duck += (1 - duck) * (1 - Math.exp(-dt * 6));
     // Hochschalten: kurze Lücke im Ton plus Schaltschlag
-    if (running && now > shiftCool && state.rpm > 2000) {
+    if (live && now > shiftCool && state.rpm > 2000) {
       var dR = state.rpm - rpmHist[0][1];
       if (dR < -1500 && state.load < 0.6) {
         shiftCool = now + 900; duck = 0.25;
@@ -910,7 +914,7 @@ input[type=range]:disabled { opacity: 0.6; }
     // Ausgelöst wird, wenn innerhalb von 0,8 s von über 50 % auf unter 20 % Gas gegangen wird.
     // So klappt es auch, wenn der Regler über mehrere Frames gezogen wird (nicht nur bei einem Sprung).
     if (target.load > 0.5) { lastHighLoad = now; overrunArmed = true; }
-    if (running && popsOn && overrunArmed && now > popCool && state.rpm > 2500 &&
+    if (live && popsOn && overrunArmed && now > popCool && state.rpm > 2500 &&
         target.load < 0.2 && now - lastHighLoad < 800) {
       overrunArmed = false;
       popCool = now + 650;
@@ -925,14 +929,14 @@ input[type=range]:disabled { opacity: 0.6; }
     if (target.load >= 0.2) liftUntil = 0;
     else if (braking) liftUntil = Math.max(liftUntil, now + 700);
     // Runterschalten: Drehzahl springt ohne Gas nach oben (Zwischengas) -> kräftiger Bang und eine Pop-Salve
-    if (running && popsOn && now > downCool && target.load < 0.3 && slope > 1800 && state.rpm > 2200) {
+    if (live && popsOn && now > downCool && target.load < 0.3 && slope > 1800 && state.rpm > 2200) {
       downCool = now + 700;
       liftUntil = Math.max(liftUntil, now + 1500);
       playBang(0.8 + 0.2 * Math.random());
       queuePopBurst(0.9, 4 + Math.floor(Math.random() * 3));
     }
     // Schubknistern: nach dem Gaswegnehmen knallt es unregelmäßig weiter, beim Bremsen deutlich dichter und mit Bangs
-    if (running && popsOn && now < liftUntil && state.rpm > 1800 && !popQueue.length) {
+    if (live && popsOn && now < liftUntil && state.rpm > 1800 && !popQueue.length) {
       var rate = (2 + 6 * Math.min(1, (state.rpm - 1800) / 4500)) * popTone().rate;
       if (braking) rate = (5 + 7 * Math.min(1, (state.rpm - 1800) / 4500)) * popTone().rate * 1.7;   // Bremsen: deutlich dichter
       if (Math.random() < rate * dt) {
@@ -957,7 +961,7 @@ input[type=range]:disabled { opacity: 0.6; }
     buf: "", waiter: null, suffix: "1",
     rpm: 0, speed: 0, load: 0.05, gasPid: null, gMin: 0, gSpan: 70,
     hist: [], slope: 0, lastT: 0, count: 0, countPrev: 0, rate: 0, nextShow: 0,
-    stopped: false, wake: null,
+    miss: 0, offline: false, rpm0: 0, wake: null,
     // Automatisch verbinden: known = gemerkter Adapter, auto = Verbindungsversuche laufen,
     // gen = Zähler, mit dem alte Versuche merken, dass sie abgebrochen wurden
     known: null, auto: false, gen: 0, stopWait: null, wakeRetry: null, info: ""
@@ -1026,6 +1030,8 @@ input[type=range]:disabled { opacity: 0.6; }
     if (!/4100/.test(r)) throw new Error("Keine Antwort vom Auto (Zündung an?)");
     var t = await send("010C1", 1500);
     obd.suffix = /410C[0-9A-F]{4}/.test(t) ? "1" : "";
+    var m0 = t.match(/410C([0-9A-F]{2})([0-9A-F]{2})/);
+    obd.rpm0 = m0 ? (parseInt(m0[1], 16) * 256 + parseInt(m0[2], 16)) / 4 : 0;
     // Gaspedal: erste PID, die antwortet
     var pids = [["0111", 14, 56], ["0149", 0, 80], ["015A", 0, 80], ["0104", 20, 70]];
     obd.gasPid = null;
@@ -1059,7 +1065,9 @@ input[type=range]:disabled { opacity: 0.6; }
       try {
         var r = await obdSend("010C" + obd.suffix, 1000);
         var m = r.match(/410C([0-9A-F]{2})([0-9A-F]{2})/);
-        if (m) obdPushRpm((parseInt(m[1], 16) * 256 + parseInt(m[2], 16)) / 4);
+        // Keine Drehzahl (z. B. NO DATA, weil die Zündung aus ist): mitzählen
+        if (m) { obdPushRpm((parseInt(m[1], 16) * 256 + parseInt(m[2], 16)) / 4); obd.miss = 0; }
+        else obd.miss++;
         if (obd.gasPid && n % 2 === 0) {
           var gr = await obdSend(obd.gasPid + obd.suffix, 1000);
           var gm = gr.match(new RegExp("41" + obd.gasPid.slice(2) + "([0-9A-F]{2})"));
@@ -1084,26 +1092,50 @@ input[type=range]:disabled { opacity: 0.6; }
     }
   }
 
+  // Motor aus, wenn das Auto 0 U/min meldet, keine Drehzahl mehr liefert (Zündung aus)
+  // oder die Verbindung nach dem Fahren abgerissen ist und gerade neu aufgebaut wird
+  function obdEngineOff(now) {
+    if (demo) return false;
+    if (obd.offline) return true;
+    if (!obd.active) return false;
+    return obd.rpm <= 300 || obd.miss >= 2 || now - obd.lastT > 3000;
+  }
+  // Schaltet alles stumm bzw. wieder an: Motor, Pops und Turbo/Kompressor
+  function updateEngineGate(now) {
+    var off = obdEngineOff(now);
+    if (off === engineOff) return;
+    engineOff = off;
+    if (off) { popQueue.length = 0; liftUntil = 0; overrunArmed = false; }
+    if (!outBus || !ctx) return;
+    var t = ctx.currentTime;
+    outBus.gain.cancelScheduledValues(t);
+    outBus.gain.setTargetAtTime(off ? 0 : 1, t, off ? 0.12 : 0.04);   // aus: kurz auslaufen, an: schnell da
+  }
+
+  function lockSliders() {
+    var l = obd.active || obd.offline || cam.drive;
+    $("rpm").disabled = l; $("load").disabled = l;
+  }
+  // Zurück zur Steuerung per Slider: im Leerlauf weitermachen
+  function obdIdle() {
+    if (target.rpm < 800) { target.rpm = 800; target.load = 0.1; }
+  }
+
   // Pro Frame: Drehzahl vorausrechnen, um die Verzögerung von Bluetooth auszugleichen
   function obdStep(now) {
-    var age = (now - obd.lastT) / 1000;
-    var ahead = Math.min(0.5, age + 0.15);
-    var d = Math.max(-800, Math.min(800, obd.slope * ahead));
-    var r = Math.max(0, obd.rpm + d);
-    var runningEngine = obd.rpm > 300;
-    if (!runningEngine && !obd.stopped) {
-      obd.stopped = true;
-      if (master) master.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
-    } else if (runningEngine && obd.stopped) {
-      obd.stopped = false;
-      if (master) master.gain.setTargetAtTime(+$("vol").value / 100, ctx.currentTime, 0.05);
+    var off = obdEngineOff(now);
+    if (off) {
+      target.rpm = 0; target.load = 0;          // Drehzahlmesser fällt auf 0, Ton ist stumm
+    } else {
+      var age = (now - obd.lastT) / 1000;
+      var ahead = Math.min(0.5, age + 0.15);
+      var d = Math.max(-800, Math.min(800, obd.slope * ahead));
+      target.rpm = Math.max(500, obd.rpm + d);
+      target.load = obd.load;
     }
-    target.rpm = Math.max(500, r);
-    target.load = obd.load;
-    if (age > 2) { target.rpm = 800; target.load = 0.05; }
     if (now > obd.nextShow) {
       obd.nextShow = now + 500;
-      $("obdRpm").textContent = Math.round(obd.rpm) + " U/min";
+      $("obdRpm").textContent = off ? "aus" : Math.round(obd.rpm) + " U/min";
       $("obdSpeed").textContent = obd.speed + " km/h";
       $("obdGas").textContent = Math.round(obd.load * 100) + " %";
       obd.rate = (obd.count - obd.countPrev) * 2;
@@ -1221,11 +1253,12 @@ input[type=range]:disabled { opacity: 0.6; }
   function obdStart(dev) {
     stopDemo();
     if (cam.drive) camSetDrive(false);
-    obd.rpm = 0; obd.slope = 0; obd.hist = []; obd.count = 0; obd.countPrev = 0; obd.lastT = performance.now();
-    obd.stopped = false;
+    obd.rpm = obd.rpm0 || 0; obd.slope = 0; obd.hist = []; obd.count = 0; obd.countPrev = 0; obd.lastT = performance.now();
+    obd.miss = 0;
     obd.auto = false;
+    obd.offline = false;
     obd.active = true;
-    $("rpm").disabled = true; $("load").disabled = true;
+    lockSliders();
     obdButtons();
     obd.info = "Verbunden mit " + obdName(dev) + (obd.gasPid ? ", Pedal: " + obd.gasPid : ", kein Pedalwert");
     obdShowInfo();
@@ -1273,9 +1306,12 @@ input[type=range]:disabled { opacity: 0.6; }
   function obdCancel(msg) {
     obd.gen++;
     obd.auto = false;
+    obd.offline = false;
     if (obd.stopWait) obd.stopWait();
     if (obd.wakeRetry) obd.wakeRetry();
     try { if (obd.dev && obd.dev.gatt.connected) obd.dev.gatt.disconnect(); } catch (e) {}
+    lockSliders();
+    obdIdle();
     obdButtons();
     if (msg) obdStatus(msg);
   }
@@ -1283,16 +1319,21 @@ input[type=range]:disabled { opacity: 0.6; }
   function obdLost() {
     var was = obd.active;
     obd.active = false;
-    $("rpm").disabled = cam.drive; $("load").disabled = cam.drive;
-    if (master && ctx) master.gain.setTargetAtTime(+$("vol").value / 100, ctx.currentTime, 0.05);
     if (obd.wake) { try { obd.wake.release(); } catch (e) {} obd.wake = null; }
+    // Unerwartet getrennt (oft: Zündung aus, Adapter ohne Strom): stumm bleiben und
+    // den gemerkten Adapter von selbst wieder verbinden
+    var reconnect = was && obd.known && !obd.auto;
+    if (reconnect) { obd.offline = true; target.rpm = 0; target.load = 0; }
+    lockSliders();
     obdButtons();
     if (!was) return;
-    // Unerwartet getrennt (z. B. Zündung aus): gemerkten Adapter von selbst wieder verbinden
-    if (obd.known && !obd.auto) {
+    if (reconnect) {
       obdStatus("Verbindung getrennt, verbinde neu …");
       obdRun(obd.known, false);
-    } else obdStatus("Verbindung getrennt");
+    } else {
+      obdStatus("Verbindung getrennt");
+      obdIdle();
+    }
   }
 
   async function obdConnect() {
@@ -1463,7 +1504,7 @@ input[type=range]:disabled { opacity: 0.6; }
   function camSetDrive(on) {
     cam.drive = on;
     $("camDrive").textContent = "Sound steuern: " + (on ? "an" : "aus");
-    $("rpm").disabled = on || obd.active; $("load").disabled = on || obd.active;
+    lockSliders();
     if (on) stopDemo();
   }
   function camReset() { cam.step = 0; cam.col = null; cam.found = false; camStepText(); }
@@ -1593,7 +1634,7 @@ input[type=range]:disabled { opacity: 0.6; }
   $("camDrive").addEventListener("click", function () {
     if (!cam.drive) {
       if (cam.step < 4) { camMsg("Erst kalibrieren (4 Schritte)."); return; }
-      if (obd.active) { camMsg("OBD ist aktiv. Trenne es zuerst."); return; }
+      if (obd.active || obd.offline) { camMsg("OBD ist aktiv. Trenne es zuerst."); return; }
       ensureRunning().then(function () { camSetDrive(true); });
     } else camSetDrive(false);
   });

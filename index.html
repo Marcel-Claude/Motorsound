@@ -150,10 +150,13 @@ nav.tabs button { padding: 0 4px; }
 button:disabled { opacity: 0.45; cursor: default; }
 input[type=range]:disabled { opacity: 0.6; }
 #engineNote:empty { display: none; }
+#updBar { width: 100%; margin: 0 0 12px; }
+.ver { color: var(--muted); font-size: 12px; margin-top: 10px; }
 </style>
 </head>
 <body>
 <main>
+  <button id="updBar" type="button" class="primary" hidden>Neue Version verfügbar – tippen zum Laden</button>
   <header class="top">
     <h1 id="title">Motorsound</h1>
     <span class="tag" id="soundTag">V8</span>
@@ -203,9 +206,11 @@ input[type=range]:disabled { opacity: 0.6; }
       </div>
       <div class="readout"><span>Motor <b id="obdRpm">–</b></span><span>Tempo <b id="obdSpeed">–</b></span><span>Pedal <b id="obdGas">–</b></span></div>
       <div class="readout"><span id="obdStatus">Nicht verbunden</span><span><b id="obdRate">–</b></span></div>
+      <div class="readout"><span>Letzte Antwort <b id="obdRaw">–</b></span></div>
     </div>
     <p class="hint">Der Adapter muss Bluetooth LE (BLE) können. Auf dem iPhone öffnest du die Seite dazu in Bluefy, in Safari gibt es kein Web Bluetooth. Wenn verbunden, steuern Drehzahl und Gaspedal des Autos den Sound. Die Slider auf „Fahren“ sind dann gesperrt. Geht der Motor aus, verstummt der Sound komplett und kommt beim nächsten Motorstart wieder.</p>
     <p class="hint">Die App merkt sich den zuletzt verbundenen Adapter. Beim nächsten Öffnen verbindet sie sich von selbst, sobald er in Reichweite ist. Reißt die Verbindung ab (z. B. Zündung aus und wieder an), verbindet sie sich ebenfalls neu. Den Sound startest du dann mit einem Tippen irgendwo. Mit „Adapter vergessen“ wählst du einen anderen.</p>
+    <p class="ver">App-Version <span id="appVer"></span></p>
   </section>
 
   <section id="view-kamera" class="view" aria-label="Kamera">
@@ -303,6 +308,8 @@ input[type=range]:disabled { opacity: 0.6; }
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
+  // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
+  var APP_VERSION = "2026-12-04-2";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -1064,6 +1071,7 @@ input[type=range]:disabled { opacity: 0.6; }
     while (obd.active && obd.gen === gen) {
       try {
         var r = await obdSend("010C" + obd.suffix, 1000);
+        obd.raw = r;
         var m = r.match(/410C([0-9A-F]{2})([0-9A-F]{2})/);
         // Keine Drehzahl (z. B. NO DATA, weil die Zündung aus ist): mitzählen
         if (m) { obdPushRpm((parseInt(m[1], 16) * 256 + parseInt(m[2], 16)) / 4); obd.miss = 0; }
@@ -1136,6 +1144,7 @@ input[type=range]:disabled { opacity: 0.6; }
     if (now > obd.nextShow) {
       obd.nextShow = now + 500;
       $("obdRpm").textContent = off ? "aus" : Math.round(obd.rpm) + " U/min";
+      $("obdRaw").textContent = (obd.raw || "keine").slice(0, 24);
       $("obdSpeed").textContent = obd.speed + " km/h";
       $("obdGas").textContent = Math.round(obd.load * 100) + " %";
       obd.rate = (obd.count - obd.countPrev) * 2;
@@ -1669,6 +1678,30 @@ input[type=range]:disabled { opacity: 0.6; }
   window.addEventListener("hashchange", function () { showView(location.hash.replace("#", "")); });
   showView(location.hash.replace("#", ""));
   obdStartup();
+
+  // ---- Neue Version erkennen ----
+  // Läuft die App lange offen oder liefert das Handy eine zwischengespeicherte Seite,
+  // zeigt sie oben einen Knopf zum Neuladen.
+  $("appVer").textContent = APP_VERSION;
+  var updNext = 0, updVer = null;
+  function checkUpdate() {
+    var now = Date.now();
+    if (!window.fetch || now < updNext) return;
+    updNext = now + 60000;
+    fetch("index.html?u=" + now, { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.text() : ""; })
+      .then(function (t) {
+        var m = t.match(/var APP_VERSION = "([^"]+)"/);
+        if (m && m[1] !== APP_VERSION) { updVer = m[1]; $("updBar").hidden = false; }
+      })
+      .catch(function () {});
+  }
+  $("updBar").addEventListener("click", function () {
+    // Neue Adresse, damit garantiert nichts Zwischengespeichertes kommt
+    location.replace(location.pathname + "?v=" + encodeURIComponent(updVer || Date.now()) + location.hash);
+  });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) checkUpdate(); });
+  checkUpdate();
 
   requestAnimationFrame(frame);
 })();

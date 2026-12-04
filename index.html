@@ -135,10 +135,6 @@ html, body { overflow-x: hidden; }
 .controls > *, .opts > * { min-width: 0; }
 select { min-width: 0; width: 100%; max-width: 100%; }
 .opts label { min-width: 0; }
-.camBox { position: relative; width: 100%; background: #000; border-radius: 10px; overflow: hidden; }
-#camCanvas { display: block; width: 100%; height: auto; touch-action: manipulation; }
-.camMsg { position: absolute; left: 8px; bottom: 8px; right: 8px; color: #fff; background: rgba(0,0,0,.55); font-size: 14px; padding: 4px 8px; border-radius: 8px; }
-.camVid { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 nav.tabs button { padding: 0 4px; }
 
 /* Motorwahl und Schalter im Bereich Klang */
@@ -213,40 +209,6 @@ input[type=range]:disabled { opacity: 0.6; }
     <p class="ver">App-Version <span id="appVer"></span></p>
   </section>
 
-  <section id="view-kamera" class="view" aria-label="Kamera">
-    <h2>Drehzahl per Kamera</h2>
-    <div class="gauge-wrap" style="padding:10px">
-      <div class="camBox"><canvas id="camCanvas" width="480" height="360"></canvas><div id="camMsg" class="camMsg">Kamera aus</div></div>
-      <div class="readout" style="padding:8px 4px 0"><span>Nadel <b id="camRpm">–</b></span><span>Treffer <b id="camScore">–</b></span></div>
-    </div>
-    <div class="controls">
-      <div class="row">
-        <button id="camRec" type="button" class="primary">Video aufnehmen</button>
-        <input id="camRecFile" type="file" accept="video/*" capture="environment" hidden>
-        <button id="camStart" type="button">Live-Kamera</button>
-      </div>
-      <div class="row">
-        <button id="camRedo" type="button">Neu kalibrieren</button>
-        <button id="camDrive" type="button">Sound steuern: aus</button>
-      </div>
-      <div>
-        <label for="camVal">Bekannte Zahl, auf die du tippst (x 1000 U/min)</label>
-        <input id="camVal" type="number" min="1" max="9" step="1" value="4" inputmode="numeric" style="width:100%;font:inherit;min-height:48px;border-radius:12px;border:1px solid var(--track);background:var(--panel);color:var(--ink);padding:0 12px">
-      </div>
-      <div>
-        <label for="camThr">Empfindlichkeit für die Nadelfarbe</label>
-        <input id="camThr" type="range" min="30" max="160" step="5" value="75">
-      </div>
-      <div class="opts">
-        <label for="camFile" style="display:block">Zum Testen: Video statt Kamera
-          <input id="camFile" type="file" accept="video/*" style="width:100%;max-width:100%;margin-top:6px;font-size:14px;color:var(--muted)">
-        </label>
-      </div>
-    </div>
-    <p class="hint" id="camStep">Tippe auf „Video aufnehmen“, filme den Drehzahlmesser 10 bis 20 Sekunden mit Gasstößen und bestätige. Danach kalibrierst du im laufenden Video.</p>
-    <p class="hint">Die Live-Kamera geht nur, wenn die Seite selbst gehostet ist. Mit „Video aufnehmen“ klappt es überall. Ablauf: 1. Mitte der Nadel antippen. 2. Null-Markierung antippen. 3. Oben die Zahl einstellen und genau diese Zahl auf der Skala antippen. 4. Mitten auf die Nadel tippen, damit die Farbe gelernt wird. Danach „Sound steuern“ einschalten. Gas wird aus dem Anstieg der Drehzahl geschätzt.</p>
-  </section>
-
   <section id="view-klang" class="view" aria-label="Klang">
     <h2>Klang</h2>
     <div class="controls">
@@ -301,7 +263,6 @@ input[type=range]:disabled { opacity: 0.6; }
 <nav class="tabs" aria-label="Bereiche">
   <button type="button" data-view="fahren">Fahren</button>
   <button type="button" data-view="obd">OBD</button>
-  <button type="button" data-view="kamera">Kamera</button>
   <button type="button" data-view="klang">Klang</button>
 </nav>
 
@@ -309,7 +270,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-04-2";
+  var APP_VERSION = "2026-12-04-3";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -856,7 +817,7 @@ input[type=range]:disabled { opacity: 0.6; }
     fill.setAttribute("stroke-dashoffset", (100 * (1 - frac)).toFixed(2));
     fill.classList.toggle("hot", state.rpm > 6500);
     $("gasOut").textContent = Math.round(state.load * 100) + " %";
-    if (demo || obd.active || cam.drive) {
+    if (demo || obd.active) {
       $("rpm").value = target.rpm;
       $("load").value = Math.round(target.load * 100);
     }
@@ -896,12 +857,11 @@ input[type=range]:disabled { opacity: 0.6; }
     last = now;
     if (demo) demoStep(now);
     else if (obd.active) obdStep(now);
-    else if (cam.drive) camStep2(now);
     updateEngineGate(now);
     var live = running && !engineOff;            // Motor aus: keine Schaltschläge und Pops auslösen
     if (!isFinite(target.rpm)) target.rpm = 800;
     if (!isFinite(target.load)) target.load = 0.1;
-    state.rpm += (target.rpm - state.rpm) * (1 - Math.exp(-dt * (obd.active ? 18 : cam.drive ? 14 : 10)));
+    state.rpm += (target.rpm - state.rpm) * (1 - Math.exp(-dt * (obd.active ? 18 : 10)));
     var lk = target.load > state.load ? 6 : 14;
     state.load += (target.load - state.load) * (1 - Math.exp(-dt * lk));
     if (!isFinite(state.rpm)) state.rpm = target.rpm;
@@ -1121,7 +1081,7 @@ input[type=range]:disabled { opacity: 0.6; }
   }
 
   function lockSliders() {
-    var l = obd.active || obd.offline || cam.drive;
+    var l = obd.active || obd.offline;
     $("rpm").disabled = l; $("load").disabled = l;
   }
   // Zurück zur Steuerung per Slider: im Leerlauf weitermachen
@@ -1261,7 +1221,6 @@ input[type=range]:disabled { opacity: 0.6; }
 
   function obdStart(dev) {
     stopDemo();
-    if (cam.drive) camSetDrive(false);
     obd.rpm = obd.rpm0 || 0; obd.slope = 0; obd.hist = []; obd.count = 0; obd.countPrev = 0; obd.lastT = performance.now();
     obd.miss = 0;
     obd.auto = false;
@@ -1468,193 +1427,8 @@ input[type=range]:disabled { opacity: 0.6; }
     });
   });
 
-  /* ---- Drehzahl per Kamera (Nadel) ---- */
-  var cam = { on: false, drive: false, stream: null, step: 0, cx: 0, cy: 0, zx: 0, zy: 0, px: 0, py: 0,
-              a0: 0, a1: 0, v1: 4000, R: 0, col: null, rpm: 0, score: 0, hist: [], slope: 0, lastT: 0, raf: 0, lastDraw: 0, found: false, lastGood: 0 };
-  var camVid = document.createElement("video");
-  camVid.setAttribute("playsinline", ""); camVid.muted = true; camVid.setAttribute("muted", ""); camVid.autoplay = true; camVid.className = "camVid";
-  document.body.appendChild(camVid);
-  var camCv = $("camCanvas"), camCx = camCv.getContext("2d", { willReadFrequently: true });
-  var CAM_STEPS = [
-    "1 von 4: Tippe auf die Mitte der Nadel (Drehpunkt).",
-    "2 von 4: Tippe auf die Null-Markierung der Skala.",
-    "3 von 4: Tippe auf die Zahl, die du oben eingestellt hast.",
-    "4 von 4: Tippe mitten auf die Nadel, damit ich ihre Farbe lerne.",
-    "Fertig. Gib Gas: Die Nadel sollte jetzt verfolgt werden."
-  ];
-  function camMsg(t) { $("camMsg").textContent = t; }
-  function camStepText() { $("camStep").textContent = CAM_STEPS[Math.min(cam.step, 4)]; }
-
-  function camSizeCanvas() {
-    var vw = camVid.videoWidth || 640, vh = camVid.videoHeight || 480;
-    var w = 480, h = Math.round(w * vh / vw);
-    if (camCv.width !== w || camCv.height !== h) { camCv.width = w; camCv.height = h; }
-  }
-
-  function camStart(stream, fileUrl) {
-    camStop(true);
-    cam.on = true;
-    if (stream) { cam.stream = stream; camVid.srcObject = stream; camVid.loop = false; }
-    else { camVid.srcObject = null; camVid.src = fileUrl; camVid.loop = true; }
-    var p = camVid.play(); if (p && p.catch) p.catch(function () {});
-    camVid.onloadedmetadata = camSizeCanvas;
-    $("camStart").textContent = "Kamera stoppen";
-    camMsg(stream ? "Kamera läuft" : "Testvideo läuft");
-    camStepText();
-    cam.raf = requestAnimationFrame(camTick);
-  }
-  function camStop(keepUI) {
-    cam.on = false;
-    if (cam.raf) cancelAnimationFrame(cam.raf);
-    if (cam.stream) { cam.stream.getTracks().forEach(function (t) { t.stop(); }); cam.stream = null; }
-    try { camVid.pause(); } catch (e) {}
-    if (!keepUI) { $("camStart").textContent = "Live-Kamera"; camMsg("Kamera aus"); camSetDrive(false); }
-  }
-  function camSetDrive(on) {
-    cam.drive = on;
-    $("camDrive").textContent = "Sound steuern: " + (on ? "an" : "aus");
-    lockSliders();
-    if (on) stopDemo();
-  }
-  function camReset() { cam.step = 0; cam.col = null; cam.found = false; camStepText(); }
-
-  camCv.addEventListener("click", function (e) {
-    if (!cam.on) return;
-    var r = camCv.getBoundingClientRect();
-    var x = (e.clientX - r.left) * camCv.width / r.width, y = (e.clientY - r.top) * camCv.height / r.height;
-    if (cam.step === 0) { cam.cx = x; cam.cy = y; cam.step = 1; }
-    else if (cam.step === 1) {
-      cam.zx = x; cam.zy = y; cam.a0 = Math.atan2(y - cam.cy, x - cam.cx);
-      cam.R = Math.hypot(x - cam.cx, y - cam.cy); cam.step = 2;
-    } else if (cam.step === 2) {
-      cam.px = x; cam.py = y; cam.a1 = Math.atan2(y - cam.cy, x - cam.cx);
-      cam.v1 = Math.max(1, +$("camVal").value || 4) * 1000;
-      var dd = ((cam.a1 - cam.a0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
-      if (dd < 0.2) { camMsg("Zu nah an der Null. Tippe auf eine höhere Zahl."); return; }
-      cam.step = 3;
-    } else if (cam.step === 3) {
-      var d = camCx.getImageData(Math.max(0, Math.round(x) - 2), Math.max(0, Math.round(y) - 2), 5, 5).data, rr = 0, gg = 0, bb = 0, n = d.length / 4;
-      for (var i = 0; i < d.length; i += 4) { rr += d[i]; gg += d[i + 1]; bb += d[i + 2]; }
-      cam.col = [rr / n, gg / n, bb / n]; cam.step = 4;
-    } else { return; }
-    camStepText();
-  });
-
-  var TWO_PI = Math.PI * 2;
-  function camDetect(data, w, h) {
-    var STEPS = 360, thr = +$("camThr").value, thr2 = thr * thr;
-    var R = cam.R, r0 = R * 0.22, r1 = R * 0.95, dr = Math.max(1.5, R / 60);
-    var cr = cam.col[0], cg = cam.col[1], cb = cam.col[2];
-    var scores = new Float32Array(STEPS), best = 0, bi = -1;
-    for (var i = 0; i < STEPS; i++) {
-      var a = cam.a0 - 0.35 + i * (TWO_PI * 0.92) / STEPS;
-      var ca = Math.cos(a), sa = Math.sin(a), run = 0, gap = 0, cnt = 0;
-      for (var r = r0; r <= r1; r += dr) {
-        var x = Math.round(cam.cx + ca * r), y = Math.round(cam.cy + sa * r);
-        if (x < 0 || y < 0 || x >= w || y >= h) break;
-        var k = (y * w + x) * 4, dx = data[k] - cr, dy = data[k + 1] - cg, dz = data[k + 2] - cb;
-        cnt++;
-        if (dx * dx + dy * dy + dz * dz < thr2) { run++; gap = 0; }
-        else { gap++; if (gap > 3) break; }
-      }
-      var s = run / Math.max(1, (r1 - r0) / dr);
-      scores[i] = s;
-      if (s > best) { best = s; bi = i; }
-    }
-    if (bi < 0 || best < 0.3) return null;
-    var sw = 0, sa2 = 0;
-    for (var j = bi - 4; j <= bi + 4; j++) {
-      if (j < 0 || j >= STEPS) continue;
-      var wgt = Math.max(0, scores[j] - best * 0.6);
-      sw += wgt; sa2 += wgt * j;
-    }
-    var idx = sw > 0 ? sa2 / sw : bi;
-    return { ang: cam.a0 - 0.35 + idx * (TWO_PI * 0.92) / STEPS, score: best };
-  }
-
-  function camTick(now) {
-    if (!cam.on) return;
-    cam.raf = requestAnimationFrame(camTick);
-    if (camVid.readyState < 2) return;
-    if (now - cam.lastDraw < 28) return;
-    cam.lastDraw = now;
-    camSizeCanvas();
-    var w = camCv.width, h = camCv.height;
-    camCx.drawImage(camVid, 0, 0, w, h);
-    var det = null;
-    if (cam.step >= 4 && cam.col) {
-      var img = camCx.getImageData(0, 0, w, h);
-      det = camDetect(img.data, w, h);
-    }
-    // Markierungen
-    camCx.lineWidth = 2;
-    if (cam.step >= 1) { camCx.strokeStyle = "#ffd400"; camCx.beginPath(); camCx.moveTo(cam.cx - 10, cam.cy); camCx.lineTo(cam.cx + 10, cam.cy); camCx.moveTo(cam.cx, cam.cy - 10); camCx.lineTo(cam.cx, cam.cy + 10); camCx.stroke(); }
-    if (cam.step >= 2) { camCx.strokeStyle = "#00e0ff"; camCx.beginPath(); camCx.arc(cam.zx, cam.zy, 8, 0, TWO_PI); camCx.stroke(); }
-    if (cam.step >= 3) { camCx.strokeStyle = "#ff5ad1"; camCx.beginPath(); camCx.arc(cam.px, cam.py, 8, 0, TWO_PI); camCx.stroke(); }
-    if (det) {
-      var dd1 = ((cam.a1 - cam.a0) % TWO_PI + TWO_PI) % TWO_PI;
-      var d = ((det.ang - cam.a0) % TWO_PI + TWO_PI) % TWO_PI;
-      if (d > TWO_PI - 0.35) d -= TWO_PI;
-      var raw = d / dd1 * cam.v1;
-      var t = performance.now();
-      if (!cam.found) { cam.rpm = raw; cam.found = true; }
-      else {
-        // Ausreißer begrenzen, dann leicht glätten
-        var jump = raw - cam.rpm, lim = 4500 * Math.max(0.03, (t - cam.lastT) / 1000);
-        if (Math.abs(jump) > lim) raw = cam.rpm + (jump > 0 ? lim : -lim);
-        cam.rpm += (raw - cam.rpm) * 0.6;
-      }
-      cam.score = det.score; cam.lastGood = t;
-      cam.hist.push([t, cam.rpm]);
-      while (cam.hist.length > 2 && t - cam.hist[0][0] > 400) cam.hist.shift();
-      var h0 = cam.hist[0];
-      cam.slope = cam.hist.length > 1 ? (cam.rpm - h0[1]) / Math.max(0.05, (t - h0[0]) / 1000) : 0;
-      cam.lastT = t;
-      camCx.strokeStyle = "#39ff14"; camCx.lineWidth = 3; camCx.beginPath();
-      camCx.moveTo(cam.cx, cam.cy); camCx.lineTo(cam.cx + Math.cos(det.ang) * cam.R, cam.cy + Math.sin(det.ang) * cam.R); camCx.stroke();
-    } else if (cam.step >= 4) { cam.score = 0; }
-    $("camRpm").textContent = cam.found && performance.now() - cam.lastGood < 1500 ? Math.round(cam.rpm / 10) * 10 + " U/min" : "–";
-    $("camScore").textContent = cam.step >= 4 ? Math.round(cam.score * 100) + " %" : "–";
-  }
-
-  function camStep2(now) {
-    if (!cam.found || now - cam.lastGood > 1500) return;   // Nadel verloren: letzten Wert halten
-    target.rpm = Math.max(500, cam.rpm);
-    var s = cam.slope;
-    target.load = s > 250 ? 1 : s < -300 ? 0 : 0.3;
-  }
-
-  $("camStart").addEventListener("click", function () {
-    if (cam.on) { camStop(); return; }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camMsg("Kein Kamerazugriff in diesem Browser. Nutze „Video statt Kamera“."); return; }
-    camMsg("Frage Kamera an …");
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
-      .then(function (s) { camReset(); camStart(s, null); })
-      .catch(function (e) { camMsg("Kamera nicht verfügbar: " + (e && e.name ? e.name : e) + ". Erlaube die Kamera oder nutze „Video statt Kamera“."); });
-  });
-  $("camRedo").addEventListener("click", camReset);
-  $("camRec").addEventListener("click", function () { $("camRecFile").click(); });
-  $("camRecFile").addEventListener("change", function (e) {
-    var f = e.target.files && e.target.files[0];
-    if (!f) return;
-    camReset(); camStart(null, URL.createObjectURL(f));
-    camMsg("Aufnahme läuft. Kalibriere jetzt mit 4 Taps (Video steht nicht still, tippe einfach).");
-  });
-  $("camDrive").addEventListener("click", function () {
-    if (!cam.drive) {
-      if (cam.step < 4) { camMsg("Erst kalibrieren (4 Schritte)."); return; }
-      if (obd.active || obd.offline) { camMsg("OBD ist aktiv. Trenne es zuerst."); return; }
-      ensureRunning().then(function () { camSetDrive(true); });
-    } else camSetDrive(false);
-  });
-  $("camFile").addEventListener("change", function (e) {
-    var f = e.target.files && e.target.files[0];
-    if (!f) return;
-    camReset(); camStart(null, URL.createObjectURL(f));
-  });
-
   /* ---- Bereiche (Tabs) ---- */
-  var VIEWS = ["fahren", "obd", "kamera", "klang"];
+  var VIEWS = ["fahren", "obd", "klang"];
   function showView(name) {
     if (VIEWS.indexOf(name) < 0) name = "fahren";
     VIEWS.forEach(function (v) { $("view-" + v).classList.toggle("active", v === name); });
@@ -1686,7 +1460,7 @@ input[type=range]:disabled { opacity: 0.6; }
   var updNext = 0, updVer = null;
   function checkUpdate() {
     var now = Date.now();
-    if (!window.fetch || now < updNext) return;
+    if (!window.fetch || location.protocol === "file:" || now < updNext) return;
     updNext = now + 60000;
     fetch("index.html?u=" + now, { cache: "no-store" })
       .then(function (r) { return r.ok ? r.text() : ""; })

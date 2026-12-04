@@ -1,7 +1,7 @@
 {
   "name": "Motorsound",
   "short_name": "Motorsound",
-  "description": "Motorsound per Drehzahl, Kamera oder OBD",
+  "description": "Motorsound per Drehzahl oder OBD",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",

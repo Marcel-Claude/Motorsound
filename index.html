@@ -270,7 +270,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-04-3";
+  var APP_VERSION = "2026-12-05-1";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -464,6 +464,26 @@ input[type=range]:disabled { opacity: 0.6; }
     var sc = localStorage.getItem(CHARGE_KEY);
     if (CHARGERS[sc]) charger = sc;
   } catch (e) {}
+
+  // Lautstärke und Klangregler: bei jeder Änderung speichern, beim Öffnen wiederherstellen.
+  // Muss vor dem ersten Start des Tons passieren, weil der die Reglerwerte übernimmt.
+  var LEVELS_KEY = "motorsound.levels";
+  var LEVEL_IDS = ["vol", "sampleGain", "chargeAmt", "popAmt", "lively"];
+  (function () {
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(LEVELS_KEY)); } catch (e) {}
+    for (var i = 0; i < LEVEL_IDS.length; i++) {
+      var el = $(LEVEL_IDS[i]), v = saved ? Number(saved[LEVEL_IDS[i]]) : NaN;
+      if (el && isFinite(v)) el.value = Math.max(+el.min, Math.min(+el.max, v));
+      if (el) el.addEventListener("input", saveLevels);
+      if (el) el.addEventListener("change", saveLevels);
+    }
+  })();
+  function saveLevels() {
+    var o = {};
+    for (var i = 0; i < LEVEL_IDS.length; i++) o[LEVEL_IDS[i]] = +$(LEVEL_IDS[i]).value;
+    try { localStorage.setItem(LEVELS_KEY, JSON.stringify(o)); } catch (e) {}
+  }
 
   var SYNTH_SRC = [
     "class EngineProc extends AudioWorkletProcessor {",

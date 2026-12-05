@@ -145,9 +145,19 @@ body.wide main { max-width: 1200px; }
 .dash-state { color: var(--muted); font-size: 14px; margin: 6px 0 12px; }
 .dash-filter { background: var(--panel); border-radius: 14px; padding: 12px; margin-bottom: 14px; display: grid; gap: 12px; }
 .dash-filter[hidden] { display: none; }
-.dash-filter .opts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 2px 14px; }
-.dash-filter .opts label { min-height: 44px; }
-.dash-filter small { display: block; color: var(--muted); font-size: 12px; line-height: 1.2; }
+.dash-tip { margin: 0; color: var(--muted); font-size: 14px; }
+.dl-h { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.dl { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-width: 560px; }
+.dr { position: relative; display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 2px 2px 2px 12px; border-radius: 12px; background: var(--bg); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.dr label { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: 400; display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; }
+.dr input[type=checkbox] { flex: 0 0 auto; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.dr small { display: block; color: var(--muted); font-size: 12px; line-height: 1.2; }
+.dr .mv { flex: 0 0 44px; width: 44px; min-height: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 10px; }
+.dr .mv:disabled { opacity: 0.3; cursor: default; }
+.dr .mv svg, .dr .grip svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.dr .grip { flex: 0 0 44px; height: 48px; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; }
+.dr.dragging { z-index: 2; background: var(--panel); outline: 2px solid var(--accent); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28); }
+.dr.dragging .grip { cursor: grabbing; color: var(--accent); }
 .dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .tile { position: relative; aspect-ratio: 1 / 1; background: var(--panel); border-radius: 18px; overflow: hidden; container-type: inline-size; }
 .tile > svg.gauge { display: block; width: 100%; height: 100%; }
@@ -254,19 +264,20 @@ input[type=range]:disabled { opacity: 0.6; }
     </svg>
     <div class="dash-head">
       <h2>Live-Daten</h2>
-      <button id="dashFilterBtn" type="button" aria-expanded="false" aria-controls="dashFilter">Filter</button>
+      <button id="dashFilterBtn" type="button" aria-expanded="false" aria-controls="dashFilter">Anpassen</button>
     </div>
     <p id="dashState" class="dash-state">Nicht verbunden</p>
     <div id="dashFilter" class="dash-filter" hidden>
-      <div id="dashFilterList" class="opts"></div>
+      <p class="dash-tip">Mit dem Häkchen blendest du eine Anzeige ein oder aus. Die Reihenfolge änderst du mit den Pfeilen oder indem du eine Zeile am Griff rechts ziehst.</p>
+      <div id="dashFilterList"></div>
       <div class="row">
         <button id="dashAll" type="button">Alle anzeigen</button>
         <button id="dashStd" type="button">Standard</button>
       </div>
     </div>
     <div id="dashGrid" class="dash-grid"></div>
-    <p id="dashEmpty" class="hint" hidden>Keine Anzeigen ausgewählt. Tippe auf „Filter“ und wähle aus, was du sehen möchtest.</p>
-    <p class="hint">Die Werte kommen vom OBD-Adapter. Was dein Auto nicht liefert, steht als „n. v.“ da. Der Verbrauch wird aus der Luftmasse geschätzt, wenn das Auto ihn nicht direkt meldet (für Benziner). Deine Auswahl im Filter bleibt gespeichert.</p>
+    <p id="dashEmpty" class="hint" hidden>Keine Anzeigen ausgewählt. Tippe auf „Anpassen“ und wähle aus, was du sehen möchtest.</p>
+    <p class="hint">Die Werte kommen vom OBD-Adapter. Was dein Auto nicht liefert, steht als „n. v.“ da. Der Verbrauch wird aus der Luftmasse geschätzt, wenn das Auto ihn nicht direkt meldet (für Benziner). Auswahl und Reihenfolge bleiben gespeichert.</p>
   </section>
 
   <section id="view-obd" class="view" aria-label="OBD">
@@ -347,7 +358,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-05-2";
+  var APP_VERSION = "2026-12-05-3";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -1592,11 +1603,20 @@ input[type=range]:disabled { opacity: 0.6; }
   var SRC_DEPS = { rpm: [], pedal: [], lph: ["fuelRate", "maf"], l100: ["fuelRate", "maf", "speed"], boost: ["map", "baro"] };
   var EST_L_PER_GS = 3600 / (14.7 * 745);   // Benzin: Luftmasse in g/s -> Liter pro Stunde (Schätzung)
 
-  // Auswahl (Filter) laden; ungültige oder unbekannte Einträge fallen weg
+  // Auswahl laden: angezeigte Anzeigen in der Reihenfolge wie auf dem Dashboard;
+  // unbekannte oder doppelte Einträge fallen weg
+  function dashClean(sel) {
+    var out = [];
+    for (var i = 0; i < sel.length; i++) {
+      var id = sel[i];
+      if (out.indexOf(id) < 0 && DASH.some(function (d) { return d.id === id; })) out.push(id);
+    }
+    return out;
+  }
   var DASH_KEY = "motorsound.dash", dashSel = DASH_DEFAULT.slice();
   try {
     var dsv = JSON.parse(localStorage.getItem(DASH_KEY));
-    if (Array.isArray(dsv)) dashSel = DASH.map(function (d) { return d.id; }).filter(function (id) { return dsv.indexOf(id) >= 0; });
+    if (Array.isArray(dsv)) dashSel = dashClean(dsv);
   } catch (e) {}
   function dashSave() { try { localStorage.setItem(DASH_KEY, JSON.stringify(dashSel)); } catch (e) {} }
 
@@ -1739,45 +1759,53 @@ input[type=range]:disabled { opacity: 0.6; }
       '<text class="g-unit" x="60" y="82">' + d.unit + "</text>" +
       '<text class="g-lbl" x="60" y="109">' + d.label + "</text></svg>";
   }
+  function dashById(id) {
+    for (var i = 0; i < DASH.length; i++) if (DASH[i].id === id) return DASH[i];
+    return null;
+  }
+  // Kacheln werden einmal gebaut und beim Umsortieren nur verschoben
+  var dashTileCache = {};
   function dashBuild() {
     var grid = $("dashGrid");
-    grid.innerHTML = "";
+    while (grid.firstChild) grid.removeChild(grid.firstChild);
     dashTiles = [];
-    for (var i = 0; i < DASH.length; i++) {
-      var d = DASH[i];
-      if (dashSel.indexOf(d.id) < 0) continue;
-      var el = document.createElement("div"), t = { d: d };
-      el.className = "tile tile-" + d.type;
-      el.setAttribute("role", "group");
-      el.setAttribute("aria-label", d.label);
-      if (d.type === "gauge") {
-        el.innerHTML = gaugeSVG(d);
-        t.val = el.querySelector(".g-val"); t.fill = el.querySelector(".g-fill");
-      } else if (d.type === "graph") {
-        el.innerHTML = '<div class="t-top"><span class="t-big">–</span><span class="t-unit">' + d.unit + "</span></div>" +
-          '<div class="t-lbl">' + d.label + "</div>" +
-          '<svg class="t-chart" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg>';
-        t.val = el.querySelector(".t-big"); t.area = el.querySelector(".area"); t.line = el.querySelector(".line");
-      } else if (d.type === "num") {
-        el.innerHTML = '<div class="num-box"><span class="t-big">–</span>' + (d.unit ? ' <span class="t-unit">' + d.unit + "</span>" : "") + "</div>" +
-          '<div class="t-lbl">' + d.label + "</div>";
-        t.val = el.querySelector(".t-big");
-      } else {
-        var h = '<div class="tg-title">' + d.label + "</div>";
-        for (var j = 0; j < d.rows.length; j++) {
-          h += '<div class="tg-row"><span class="l">' + d.rows[j].label + '</span><span class="v"><b>–</b><span class="u">' + d.rows[j].unit + "</span></span>" +
-            '<span class="tg-bar"><i></i></span></div>';
-        }
-        el.innerHTML = h;
-        t.vals = el.querySelectorAll(".tg-row b"); t.bars = el.querySelectorAll(".tg-bar i");
-      }
-      t.el = el;
-      grid.appendChild(el);
+    for (var i = 0; i < dashSel.length; i++) {
+      var t = dashTileCache[dashSel[i]] || (dashTileCache[dashSel[i]] = dashMakeTile(dashById(dashSel[i])));
+      grid.appendChild(t.el);
       dashTiles.push(t);
     }
     $("dashEmpty").hidden = dashTiles.length > 0;
     dashNeed = dashNeeded();
     dashNext = 0; dashGraphNext = 0;
+  }
+  function dashMakeTile(d) {
+    var el = document.createElement("div"), t = { d: d };
+    el.className = "tile tile-" + d.type;
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", d.label);
+    if (d.type === "gauge") {
+      el.innerHTML = gaugeSVG(d);
+      t.val = el.querySelector(".g-val"); t.fill = el.querySelector(".g-fill");
+    } else if (d.type === "graph") {
+      el.innerHTML = '<div class="t-top"><span class="t-big">–</span><span class="t-unit">' + d.unit + "</span></div>" +
+        '<div class="t-lbl">' + d.label + "</div>" +
+        '<svg class="t-chart" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg>';
+      t.val = el.querySelector(".t-big"); t.area = el.querySelector(".area"); t.line = el.querySelector(".line");
+    } else if (d.type === "num") {
+      el.innerHTML = '<div class="num-box"><span class="t-big">–</span>' + (d.unit ? ' <span class="t-unit">' + d.unit + "</span>" : "") + "</div>" +
+        '<div class="t-lbl">' + d.label + "</div>";
+      t.val = el.querySelector(".t-big");
+    } else {
+      var h = '<div class="tg-title">' + d.label + "</div>";
+      for (var j = 0; j < d.rows.length; j++) {
+        h += '<div class="tg-row"><span class="l">' + d.rows[j].label + '</span><span class="v"><b>–</b><span class="u">' + d.rows[j].unit + "</span></span>" +
+          '<span class="tg-bar"><i></i></span></div>';
+      }
+      el.innerHTML = h;
+      t.vals = el.querySelectorAll(".tg-row b"); t.bars = el.querySelectorAll(".tg-bar i");
+    }
+    t.el = el;
+    return t;
   }
 
   function graphPaths(h) {
@@ -1841,18 +1869,47 @@ input[type=range]:disabled { opacity: 0.6; }
     dashStatus(now);
   }
 
-  // ---- Filter ----
-  function dashFilterBuild() {
-    var h = "";
-    for (var i = 0; i < DASH.length; i++) {
-      var d = DASH[i];
-      h += '<label><input type="checkbox" data-id="' + d.id + '"' + (dashSel.indexOf(d.id) >= 0 ? " checked" : "") + "> <span>" + d.label +
-        (d.desc ? " <small>" + d.desc + "</small>" : "") + "</span></label>";
+  // ---- Anpassen: Auswahl und Reihenfolge ----
+  var ICON_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
+  var ICON_DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  var ICON_GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg>';
+  function dashRow(d, on, i, n) {
+    var h = '<li class="dr" data-id="' + d.id + '"><label><input type="checkbox" data-id="' + d.id + '"' + (on ? " checked" : "") + "> <span>" + d.label +
+      (d.desc ? " <small>" + d.desc + "</small>" : "") + "</span></label>";
+    if (on) {
+      h += '<button type="button" class="mv" data-mv="-1" aria-label="' + d.label + ' nach oben"' + (i === 0 ? " disabled" : "") + ">" + ICON_UP + "</button>" +
+        '<button type="button" class="mv" data-mv="1" aria-label="' + d.label + ' nach unten"' + (i === n - 1 ? " disabled" : "") + ">" + ICON_DOWN + "</button>" +
+        '<span class="grip" title="Ziehen zum Verschieben" aria-hidden="true">' + ICON_GRIP + "</span>";
     }
-    $("dashFilterList").innerHTML = h;
+    return h + "</li>";
+  }
+  // focus: {id, mv} nach einem Pfeil, {id} nach einem Häkchen – damit man weitertippen kann
+  function dashFilterBuild(focus) {
+    var list = $("dashFilterList"), h = '<h3 class="dl-h">Angezeigt, in dieser Reihenfolge</h3>', i;
+    if (dashSel.length) {
+      h += '<ol class="dl" id="dashShown">';
+      for (i = 0; i < dashSel.length; i++) h += dashRow(dashById(dashSel[i]), true, i, dashSel.length);
+      h += "</ol>";
+    } else h += '<p class="dash-tip">Nichts ausgewählt.</p>';
+    var off = DASH.filter(function (d) { return dashSel.indexOf(d.id) < 0; });
+    if (off.length) {
+      h += '<h3 class="dl-h">Ausgeblendet</h3><ul class="dl">';
+      for (i = 0; i < off.length; i++) h += dashRow(off[i], false);
+      h += "</ul>";
+    }
+    list.innerHTML = h;
+    if (!focus) return;
+    var row = list.querySelector('.dr[data-id="' + focus.id + '"]'), el = null;
+    if (!row) return;
+    if (focus.mv) {
+      el = row.querySelector('.mv[data-mv="' + focus.mv + '"]');
+      if (el && el.disabled) el = row.querySelector('.mv[data-mv="' + -focus.mv + '"]');
+    }
+    if (!el || el.disabled) el = row.querySelector("input");
+    try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
   }
   function dashApply(sel) {
-    dashSel = DASH.map(function (d) { return d.id; }).filter(function (id) { return sel.indexOf(id) >= 0; });
+    dashSel = dashClean(sel);
     dashSave();
     dashBuild();
     dashRender(performance.now());
@@ -1861,17 +1918,81 @@ input[type=range]:disabled { opacity: 0.6; }
     var id = e.target.getAttribute("data-id");
     if (!id) return;
     var sel = dashSel.filter(function (x) { return x !== id; });
-    if (e.target.checked) sel.push(id);
+    if (e.target.checked) sel.push(id);   // neu eingeblendet: kommt ans Ende
     dashApply(sel);
+    dashFilterBuild({ id: id });
   });
+  $("dashFilterList").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest(".mv") : null;
+    if (!b || b.disabled) return;
+    var id = b.parentNode.getAttribute("data-id"), dir = +b.getAttribute("data-mv");
+    var i = dashSel.indexOf(id), j = i + dir;
+    if (i < 0 || j < 0 || j >= dashSel.length) return;
+    var sel = dashSel.slice();
+    sel[i] = sel[j]; sel[j] = id;
+    dashApply(sel);
+    dashFilterBuild({ id: id, mv: dir });
+  });
+
+  // Ziehen am Griff (Finger oder Maus). Die Liste behält den Zeiger, die Zeile folgt ihm.
+  var dashDrag = null;
+  function dashDragMove() {
+    var dr = dashDrag, row = dr.row, y = dr.y, sib;
+    row.style.transform = "";
+    while ((sib = row.previousElementSibling) && y < dashMid(sib)) row.parentNode.insertBefore(row, sib);
+    while ((sib = row.nextElementSibling) && y > dashMid(sib)) row.parentNode.insertBefore(sib, row);
+    row.style.transform = "translateY(" + (y - dr.grab - row.getBoundingClientRect().top).toFixed(1) + "px)";
+  }
+  function dashMid(el) { var r = el.getBoundingClientRect(); return r.top + r.height / 2; }
+  function dashDragTick() {
+    if (!dashDrag) return;
+    // Am Rand des Bildschirms mitscrollen (unten liegt die Tab-Leiste)
+    var nav = document.querySelector("nav.tabs"), top = 70, bottom = window.innerHeight - (nav ? nav.offsetHeight : 0) - 60, dy = 0;
+    if (dashDrag.y < top) dy = -Math.ceil((top - dashDrag.y) / 5);
+    else if (dashDrag.y > bottom) dy = Math.ceil((dashDrag.y - bottom) / 5);
+    if (dy) { window.scrollBy(0, Math.max(-20, Math.min(20, dy))); dashDragMove(); }
+    dashDrag.raf = requestAnimationFrame(dashDragTick);
+  }
+  $("dashFilterList").addEventListener("pointerdown", function (e) {
+    var g = e.target.closest ? e.target.closest(".grip") : null;
+    if (!g || dashDrag || (e.pointerType === "mouse" && e.button !== 0)) return;
+    var row = g.parentNode;
+    e.preventDefault();
+    try { this.setPointerCapture(e.pointerId); } catch (x) {}
+    dashDrag = { row: row, pid: e.pointerId, y: e.clientY, grab: e.clientY - row.getBoundingClientRect().top, raf: 0 };
+    row.classList.add("dragging");
+    dashDragTick();
+  });
+  $("dashFilterList").addEventListener("pointermove", function (e) {
+    if (!dashDrag || e.pointerId !== dashDrag.pid) return;
+    e.preventDefault();
+    dashDrag.y = e.clientY;
+    dashDragMove();
+  });
+  function dashDragEnd(e) {
+    if (!dashDrag || e.pointerId !== dashDrag.pid) return;
+    var row = dashDrag.row, id = row.getAttribute("data-id");
+    cancelAnimationFrame(dashDrag.raf);
+    dashDrag = null;
+    row.classList.remove("dragging");
+    row.style.transform = "";
+    var ids = [].map.call($("dashFilterList").querySelectorAll("#dashShown > .dr"), function (r) { return r.getAttribute("data-id"); });
+    if (ids.join() !== dashSel.join()) dashApply(ids);
+    dashFilterBuild();   // Pfeile passend zur neuen Position
+  }
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) { $("dashFilterList").addEventListener(t, dashDragEnd); });
+
   $("dashFilterBtn").addEventListener("click", function () {
     var box = $("dashFilter"), open = box.hidden;
     if (open) dashFilterBuild();
     box.hidden = !open;
     this.setAttribute("aria-expanded", open ? "true" : "false");
-    this.textContent = open ? "Fertig" : "Filter";
+    this.textContent = open ? "Fertig" : "Anpassen";
   });
-  $("dashAll").addEventListener("click", function () { dashApply(DASH.map(function (d) { return d.id; })); dashFilterBuild(); });
+  $("dashAll").addEventListener("click", function () {
+    dashApply(dashSel.concat(DASH.map(function (d) { return d.id; })));   // Ausgeblendete kommen ans Ende
+    dashFilterBuild();
+  });
   $("dashStd").addEventListener("click", function () { dashApply(DASH_DEFAULT); dashFilterBuild(); });
   dashBuild();
 

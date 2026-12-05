@@ -25,6 +25,7 @@
   --accent-ink: #FFFFFF;
   --track: #CBD3D7;
   --hot: #B3261E;
+  --on-hot: #FFFFFF;
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -39,6 +40,7 @@
     --accent-ink: #1A1209;
     --track: #2C363B;
     --hot: #FF6B5E;
+    --on-hot: #1A1209;
   }
 }
 :root[data-theme="dark"] {
@@ -50,6 +52,7 @@
   --accent-ink: #1A1209;
   --track: #2C363B;
   --hot: #FF6B5E;
+  --on-hot: #1A1209;
 }
 *, *::before, *::after { box-sizing: inherit; }
 html { scroll-padding-top: env(safe-area-inset-top, 0px); }
@@ -178,6 +181,7 @@ nav.tabs button.rec::after { margin: 0 0 0 6px; }
 .rec-prev { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 12px; background: #12171A; }
 .rec-prev-box figcaption { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .rec-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rec-list[hidden] { display: none; }
 .rec-item { background: var(--panel); border-radius: 14px; padding: 12px; }
 .ri-top { display: flex; align-items: center; gap: 12px; }
 .ri-top > div { flex: 1 1 auto; min-width: 0; }
@@ -189,7 +193,16 @@ nav.tabs button.rec::after { margin: 0 0 0 6px; }
 .ri-body[hidden] { display: none; }
 .ri-body video { display: block; width: 100%; border-radius: 10px; background: #000; }
 .ri-body .row button[hidden] { display: none; }
-.ri-del { color: var(--hot); }
+.ri-top .ri-trash { flex: 0 0 48px; width: 48px; padding: 0; display: grid; place-items: center; color: var(--hot); }
+.ri-trash svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ri-confirm { display: grid; gap: 8px; margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--bg); }
+.ri-confirm[hidden] { display: none; }
+.ri-confirm > span { font-weight: 600; }
+button.danger { background: var(--hot); border-color: var(--hot); color: var(--on-hot); }
+.rec-more { display: flex; flex-wrap: wrap; gap: 10px; }
+.rec-more[hidden], .rec-more > [hidden] { display: none; }
+.rec-more > button { flex: 0 0 auto; padding: 0 18px; }
+.rec-more .ri-confirm { flex: 1 1 100%; margin-top: 0; background: var(--panel); }
 .dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .tile { position: relative; aspect-ratio: 1 / 1; background: var(--panel); border-radius: 18px; overflow: hidden; container-type: inline-size; }
 .tile > svg.gauge { display: block; width: 100%; height: 100%; }
@@ -324,11 +337,18 @@ input[type=range]:disabled { opacity: 0.6; }
       <ul id="recList" class="rec-list"></ul>
       <p id="recEmpty" class="hint">Noch keine eigene Fahrt aufgenommen.</p>
       <ul id="recDemo" class="rec-list">
-        <li class="rec-item demo" data-id="demo"><div class="ri-top"><div><b>Beispiel-Fahrt (Demo)</b><span class="ri-meta">0:02:05 · simulierte Daten, so sieht eine Aufnahme aus</span></div><button type="button" data-act="open">Ansehen</button></div>
+        <li class="rec-item demo" data-id="demo"><div class="ri-top"><div><b>Beispiel-Fahrt (Demo)</b><span class="ri-meta">0:02:05 · simulierte Daten, so sieht eine Aufnahme aus</span></div><button type="button" data-act="open">Ansehen</button>
+          <button type="button" class="ri-trash" data-act="del" aria-label="Beispiel-Fahrt löschen" title="Löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></div>
+          <div class="ri-confirm" hidden><span>Beispiel-Fahrt aus der Liste löschen?</span><div class="row"><button type="button" data-act="no">Abbrechen</button><button type="button" class="danger" data-act="yes">Löschen</button></div></div>
           <div class="ri-body" hidden><video controls playsinline preload="none"></video>
             <div class="row"><button type="button" data-act="dl">Herunterladen</button><button type="button" data-act="share" hidden>Teilen …</button></div></div></li>
       </ul>
-      <p class="hint">„Fahrt aufnehmen“ zeichnet alle Live-Daten als Video auf, auch die, die du oben ausgeblendet hast: zuerst deine Anzeigen in deiner Reihenfolge, danach die übrigen. Dazu kommen Datum, Uhrzeit und Fahrtzeit. Das braucht meist nur wenige MB pro Minute. Lass die App dabei geöffnet und den Bildschirm an: Ist der Bildschirm gesperrt, pausiert die Aufnahme. Die Videos bleiben auf diesem Gerät, bis du sie löschst. Auf dem iPhone legst du ein Video über „Teilen“ und dann „Video sichern“ in deinen Fotos ab.</p>
+      <div class="rec-more">
+        <button type="button" id="recAllBtn" hidden>Alle eigenen Aufnahmen löschen</button>
+        <button type="button" id="recDemoBack" hidden>Beispiel-Fahrt wieder anzeigen</button>
+        <div id="recAllConfirm" class="ri-confirm" hidden><span id="recAllQ">Alle eigenen Aufnahmen löschen?</span><div class="row"><button type="button" id="recAllNo">Abbrechen</button><button type="button" class="danger" id="recAllYes">Alle löschen</button></div></div>
+      </div>
+      <p class="hint">„Fahrt aufnehmen“ zeichnet alle Live-Daten als Video auf, auch die, die du oben ausgeblendet hast: zuerst deine Anzeigen in deiner Reihenfolge, danach die übrigen. Dazu kommen Datum, Uhrzeit und Fahrtzeit. Das braucht meist nur wenige MB pro Minute. Lass die App dabei geöffnet und den Bildschirm an: Ist der Bildschirm gesperrt, pausiert die Aufnahme. Die Videos bleiben auf diesem Gerät, bis du sie mit dem Papierkorb löschst. Auf dem iPhone legst du ein Video über „Teilen“ und dann „Video sichern“ in deinen Fotos ab.</p>
       <p id="recStore" class="hint"></p>
     </div>
   </section>
@@ -411,7 +431,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-05-5";
+  var APP_VERSION = "2026-12-05-6";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -2454,6 +2474,18 @@ input[type=range]:disabled { opacity: 0.6; }
     return "Fahrt_" + t.getFullYear() + "-" + pad2(t.getMonth() + 1) + "-" + pad2(t.getDate()) + "_" + pad2(t.getHours()) + "-" + pad2(t.getMinutes()) + "." + ext;
   }
   var DEMO_META = { id: "demo", demo: true, url: "demo-fahrt.mp4", mime: "video/mp4", start: 0 };
+  var DEMO_KEY = "motorsound.demoHidden", recOwn = 0;
+  var ICON_TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+  function recDemoHidden() { try { return localStorage.getItem(DEMO_KEY) === "1"; } catch (e) { return false; } }
+  // Knöpfe unter der Liste: „Alle löschen“ ab zwei eigenen Aufnahmen, Beispiel wieder einblenden
+  function recMoreUI() {
+    var hid = recDemoHidden();
+    $("recDemo").hidden = hid;
+    $("recDemoBack").hidden = !hid;
+    $("recAllBtn").hidden = recOwn < 2 || !$("recAllConfirm").hidden;
+    if (recOwn < 2) $("recAllConfirm").hidden = true;
+    setText($("recAllQ"), "Alle " + recOwn + " eigenen Aufnahmen löschen?");
+  }
   function recListRender(openId) {
     return recAll().then(function (all) {
       recClose();
@@ -2467,13 +2499,17 @@ input[type=range]:disabled { opacity: 0.6; }
           '<span class="ri-meta">' + fmtDur(m.end - m.start) + " · " + fmtMB(m.size) + "</span>" +
           (m.broken ? '<span class="ri-warn">Aufnahme wurde unterbrochen (App geschlossen)</span>' : "") +
           (m.mem ? '<span class="ri-warn">Nur bis zum Schließen der App verfügbar</span>' : "") +
-          '</div><button type="button" data-act="open">Ansehen</button></div>' +
+          '</div><button type="button" data-act="open">Ansehen</button>' +
+          '<button type="button" class="ri-trash" data-act="del" aria-label="Fahrt vom ' + fmtDate(t) + ' löschen" title="Löschen">' + ICON_TRASH + "</button></div>" +
+          '<div class="ri-confirm" hidden><span>Diese Fahrt wirklich löschen?</span><div class="row"><button type="button" data-act="no">Abbrechen</button>' +
+          '<button type="button" class="danger" data-act="yes">Löschen</button></div></div>' +
           '<div class="ri-body" hidden><video controls playsinline preload="metadata"></video>' +
-          '<div class="row"><button type="button" data-act="dl">Herunterladen</button><button type="button" data-act="share" hidden>Teilen …</button></div>' +
-          '<button type="button" class="ri-del" data-act="del">Löschen</button></div></li>';
+          '<div class="row"><button type="button" data-act="dl">Herunterladen</button><button type="button" data-act="share" hidden>Teilen …</button></div></div></li>';
       });
       $("recList").innerHTML = h;
       $("recEmpty").hidden = all.length > 0;
+      recOwn = all.length;
+      recMoreUI();
       var st = $("recStore");
       st.textContent = all.length ? "Belegt: " + fmtMB(total) + "." : "";
       if (navigator.storage && navigator.storage.estimate) {
@@ -2555,15 +2591,53 @@ input[type=range]:disabled { opacity: 0.6; }
       navigator.share({ files: [recOpen.file] }).catch(function (err) {
         if (!err || err.name !== "AbortError") recMsg("Teilen hat nicht geklappt. Versuche „Herunterladen“.");
       });
-    } else if (act === "del") {
-      if (b.getAttribute("data-sure")) { recDelete(id); return; }
-      b.setAttribute("data-sure", "1"); b.textContent = "Wirklich löschen? Nochmal tippen";
-      setTimeout(function () { if (b.isConnected) { b.removeAttribute("data-sure"); b.textContent = "Löschen"; } }, 4000);
+    } else if (act === "del" || act === "no") {   // Rückfrage zeigen oder wieder schließen
+      var cf = li.querySelector(".ri-confirm");
+      cf.hidden = act === "no";
+      (act === "no" ? li.querySelector('[data-act="del"]') : cf.querySelector('[data-act="no"]')).focus();
+    } else if (act === "yes") {
+      if (m.demo) {
+        if (recOpen && recOpen.demo) recClose();
+        li.querySelector(".ri-confirm").hidden = true;
+        try { localStorage.setItem(DEMO_KEY, "1"); } catch (x) {}
+        recMoreUI();
+      } else {
+        b.disabled = true;
+        recDelete(id);
+      }
     }
   }
+  $("recAllBtn").addEventListener("click", function () {
+    $("recAllConfirm").hidden = false;
+    this.hidden = true;
+    $("recAllNo").focus();
+  });
+  $("recAllNo").addEventListener("click", function () {
+    $("recAllConfirm").hidden = true;
+    recMoreUI();
+    $("recAllBtn").focus();
+  });
+  $("recAllYes").addEventListener("click", function () {
+    var ids = Object.keys(recMetas).filter(function (id) { return id !== "demo"; });
+    this.disabled = true;
+    recClose();
+    recMemList = [];
+    recTx(["recs", "chunks"], "readwrite", function (t) {
+      ids.forEach(function (id) { t.objectStore("recs").delete(id); t.objectStore("chunks").delete(recRange(id)); });
+    }).catch(function () {}).then(function () {
+      $("recAllYes").disabled = false;
+      $("recAllConfirm").hidden = true;
+      recListRender();
+    });
+  });
+  $("recDemoBack").addEventListener("click", function () {
+    try { localStorage.removeItem(DEMO_KEY); } catch (x) {}
+    recMoreUI();
+  });
   $("recList").addEventListener("click", recListClick);
   $("recDemo").addEventListener("click", recListClick);
   recUI();
+  recMoreUI();
   recRecover().then(function () { recListRender(); });
 
   dashBuild();

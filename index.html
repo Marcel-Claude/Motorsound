@@ -322,8 +322,13 @@ input[type=range]:disabled { opacity: 0.6; }
         <figcaption>Vorschau: so sieht das Video aus.</figcaption>
       </figure>
       <ul id="recList" class="rec-list"></ul>
-      <p id="recEmpty" class="hint">Noch keine Fahrt aufgenommen.</p>
-      <p class="hint">„Fahrt aufnehmen“ zeichnet die Live-Daten in deiner Auswahl und Reihenfolge als Video auf, mit Datum, Uhrzeit und Fahrtzeit. Das braucht meist nur wenige MB pro Minute. Lass die App dabei geöffnet und den Bildschirm an: Ist der Bildschirm gesperrt, pausiert die Aufnahme. Die Videos bleiben auf diesem Gerät, bis du sie löschst. Auf dem iPhone legst du ein Video über „Teilen“ und dann „Video sichern“ in deinen Fotos ab.</p>
+      <p id="recEmpty" class="hint">Noch keine eigene Fahrt aufgenommen.</p>
+      <ul id="recDemo" class="rec-list">
+        <li class="rec-item demo" data-id="demo"><div class="ri-top"><div><b>Beispiel-Fahrt (Demo)</b><span class="ri-meta">0:02:05 · simulierte Daten, so sieht eine Aufnahme aus</span></div><button type="button" data-act="open">Ansehen</button></div>
+          <div class="ri-body" hidden><video controls playsinline preload="none"></video>
+            <div class="row"><button type="button" data-act="dl">Herunterladen</button><button type="button" data-act="share" hidden>Teilen …</button></div></div></li>
+      </ul>
+      <p class="hint">„Fahrt aufnehmen“ zeichnet alle Live-Daten als Video auf, auch die, die du oben ausgeblendet hast: zuerst deine Anzeigen in deiner Reihenfolge, danach die übrigen. Dazu kommen Datum, Uhrzeit und Fahrtzeit. Das braucht meist nur wenige MB pro Minute. Lass die App dabei geöffnet und den Bildschirm an: Ist der Bildschirm gesperrt, pausiert die Aufnahme. Die Videos bleiben auf diesem Gerät, bis du sie löschst. Auf dem iPhone legst du ein Video über „Teilen“ und dann „Video sichern“ in deinen Fotos ab.</p>
       <p id="recStore" class="hint"></p>
     </div>
   </section>
@@ -406,7 +411,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-05-4";
+  var APP_VERSION = "2026-12-05-5";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -1673,7 +1678,7 @@ input[type=range]:disabled { opacity: 0.6; }
     var need = { speed: 1 };   // Tempo steht auch auf der OBD-Seite
     for (var i = 0; i < DASH.length; i++) {
       var d = DASH[i];
-      if (dashSel.indexOf(d.id) < 0) continue;
+      if (dashSel.indexOf(d.id) < 0 && !rec) continue;   // Aufnahme: alle Werte, auch ausgeblendete
       var srcs = d.rows ? d.rows.map(function (r) { return r.src; }) : [d.src];
       for (var j = 0; j < srcs.length; j++) {
         var deps = SRC_DEPS[srcs[j]] || [srcs[j]];
@@ -2177,6 +2182,7 @@ input[type=range]:disabled { opacity: 0.6; }
     }
     if (mr.mimeType) meta.mime = mr.mimeType.split(";")[0];
     rec.timer = setInterval(recTick, 1000 / REC_FPS);
+    dashNeed = dashNeeded();
     recBusy = false;
     recWake();
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
@@ -2230,6 +2236,7 @@ input[type=range]:disabled { opacity: 0.6; }
       return recTx("recs", "readwrite", function (t) { t.objectStore("recs").put(recStoredMeta(r.meta)); });
     }).catch(function () {}).then(function () {
       rec = null;
+      dashNeed = dashNeeded();
       recUI();
       if (r.meta.size) {
         if (!r.failed) recMsg("Fahrt gespeichert (" + fmtDur(r.meta.end - r.meta.start) + ", " + fmtMB(r.meta.size) + "). Du findest sie unten unter „Aufgenommene Fahrten“.");
@@ -2322,26 +2329,24 @@ input[type=range]:disabled { opacity: 0.6; }
     c.fillStyle = RP.muted; c.font = "600 20px " + FONT_T;
     c.fillText("Fahrtzeit", REC_W - 24 - dw - 12, 50);
     c.fillStyle = RP.track; c.fillRect(24, 72, REC_W - 48, 1);
-    // Kacheln in der Reihenfolge des Live-Bereichs
-    if (!dashTiles.length) {
-      c.textAlign = "center"; c.fillStyle = RP.muted; c.font = "600 24px " + FONT_T;
-      c.fillText("Keine Anzeigen ausgewählt", REC_W / 2, REC_H / 2);
-      return;
-    }
-    var L = recLayout(dashTiles.length);
-    for (var i = 0; i < dashTiles.length; i++) {
+    // Alle Anzeigen: zuerst die sichtbaren in deiner Reihenfolge, dann die im Live-Bereich ausgeblendeten
+    var list = recDashList(), L = recLayout(list.length);
+    for (var i = 0; i < list.length; i++) {
       var x = L.x0 + (i % L.c) * (L.s + L.gap), y = L.y0 + Math.floor(i / L.c) * (L.s + L.gap);
       c.save();
       c.translate(x, y); c.scale(L.s / 120, L.s / 120);   // Kachel-Raster 120 × 120 wie bei den Rundinstrumenten
       rrect(c, 0, 0, 120, 120, 14);
       c.fillStyle = RP.panel; c.fill(); c.clip();
-      var d = dashTiles[i].d;
+      var d = list[i];
       if (d.type === "gauge") recGauge(c, d);
       else if (d.type === "graph") recGraph(c, d);
       else if (d.type === "num") recNum(c, d);
       else recGroup(c, d);
       c.restore();
     }
+  }
+  function recDashList() {
+    return dashSel.concat(DASH.map(function (d) { return d.id; }).filter(function (id) { return dashSel.indexOf(id) < 0; })).map(dashById);
   }
   function recGauge(c, d) {
     var v = srcVal(d.src), num = typeof v === "number", rad = Math.PI / 180, k;
@@ -2444,13 +2449,15 @@ input[type=range]:disabled { opacity: 0.6; }
     if (nb) nb.classList.toggle("rec", on);
   }
   function recName(m) {
+    if (m.demo) return "Beispiel-Fahrt.mp4";
     var t = new Date(m.start), ext = /mp4/.test(m.mime) ? "mp4" : /quicktime/.test(m.mime) ? "mov" : /webm/.test(m.mime) ? "webm" : "mp4";
     return "Fahrt_" + t.getFullYear() + "-" + pad2(t.getMonth() + 1) + "-" + pad2(t.getDate()) + "_" + pad2(t.getHours()) + "-" + pad2(t.getMinutes()) + "." + ext;
   }
+  var DEMO_META = { id: "demo", demo: true, url: "demo-fahrt.mp4", mime: "video/mp4", start: 0 };
   function recListRender(openId) {
     return recAll().then(function (all) {
       recClose();
-      recMetas = {};
+      recMetas = { demo: DEMO_META };
       var h = "", total = 0;
       all.forEach(function (m) {
         recMetas[m.id] = m;
@@ -2477,12 +2484,20 @@ input[type=range]:disabled { opacity: 0.6; }
       if (openId && recMetas[openId]) recOpenItem(recMetas[openId]);
     });
   }
-  function recItem(id) { return $("recList").querySelector('.rec-item[data-id="' + id + '"]'); }
+  function recItem(id) { return document.querySelector('.rec-item[data-id="' + id + '"]'); }
   function recOpenItem(m) {
     recClose();
     var li = recItem(m.id);
     if (!li) return;
     var btn = li.querySelector('[data-act="open"]'), body = li.querySelector(".ri-body");
+    if (m.demo) {   // Beispielvideo liegt auf dem Server
+      recOpen = { id: m.id, url: m.url, file: null, demo: true };
+      var dv = body.querySelector("video");
+      dv.preload = "metadata"; dv.src = m.url;
+      body.hidden = false;
+      btn.textContent = "Schließen";
+      return;
+    }
     btn.textContent = "Lädt …"; btn.disabled = true;
     recBlob(m).then(function (blob) {
       if (!li.isConnected) return;
@@ -2510,7 +2525,7 @@ input[type=range]:disabled { opacity: 0.6; }
       li.querySelector(".ri-body").hidden = true;
       li.querySelector('[data-act="open"]').textContent = "Ansehen";
     }
-    URL.revokeObjectURL(recOpen.url);
+    if (!recOpen.demo) URL.revokeObjectURL(recOpen.url);
     recOpen = null;
   }
   function recDelete(id) {
@@ -2522,7 +2537,7 @@ input[type=range]:disabled { opacity: 0.6; }
     }).catch(function () {}).then(function () { recListRender(); });
   }
   $("recBtn").addEventListener("click", function () { if (rec) recStop(); else recStart(); });
-  $("recList").addEventListener("click", function (e) {
+  function recListClick(e) {
     var b = e.target.closest ? e.target.closest("button[data-act]") : null;
     if (!b) return;
     var li = b.closest(".rec-item"), id = li.getAttribute("data-id"), m = recMetas[id], act = b.getAttribute("data-act");
@@ -2545,7 +2560,9 @@ input[type=range]:disabled { opacity: 0.6; }
       b.setAttribute("data-sure", "1"); b.textContent = "Wirklich löschen? Nochmal tippen";
       setTimeout(function () { if (b.isConnected) { b.removeAttribute("data-sure"); b.textContent = "Löschen"; } }, 4000);
     }
-  });
+  }
+  $("recList").addEventListener("click", recListClick);
+  $("recDemo").addEventListener("click", recListClick);
   recUI();
   recRecover().then(function () { recListRender(); });
 

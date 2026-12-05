@@ -158,6 +158,38 @@ body.wide main { max-width: 1200px; }
 .dr .grip { flex: 0 0 44px; height: 48px; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; }
 .dr.dragging { z-index: 2; background: var(--panel); outline: 2px solid var(--accent); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28); }
 .dr.dragging .grip { cursor: grabbing; color: var(--accent); }
+/* Fahrt aufnehmen */
+.rec-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 14px; }
+.rec-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 10px; padding: 0 18px; }
+.rec-dot { flex: 0 0 auto; width: 14px; height: 14px; border-radius: 50%; background: var(--hot); }
+.rec-btn.on { border-color: var(--hot); color: var(--hot); }
+.rec-btn.on .rec-dot { border-radius: 3px; }
+.rec-info { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.rec-info.on { color: var(--ink); }
+.rec-info.on::before, nav.tabs button.rec::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--hot); margin: 0 6px 0 0; vertical-align: 1px; animation: recBlink 1.2s steps(2, start) infinite; }
+nav.tabs button.rec::after { margin: 0 0 0 6px; }
+@keyframes recBlink { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .rec-info.on::before, nav.tabs button.rec::after { animation: none; } }
+.rec-msg { margin: 0 0 14px; padding: 8px 12px; font-size: 14px; background: var(--panel); border-left: 3px solid var(--accent); border-radius: 8px; }
+.rec-msg[hidden] { display: none; }
+.rec-sec { margin-top: 28px; display: grid; gap: 10px; max-width: 560px; }
+.rec-prev-box { margin: 0; }
+.rec-prev-box[hidden] { display: none; }
+.rec-prev { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 12px; background: #12171A; }
+.rec-prev-box figcaption { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.rec-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rec-item { background: var(--panel); border-radius: 14px; padding: 12px; }
+.ri-top { display: flex; align-items: center; gap: 12px; }
+.ri-top > div { flex: 1 1 auto; min-width: 0; }
+.ri-top b { display: block; }
+.ri-meta { display: block; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.ri-warn { display: block; color: var(--hot); font-size: 13px; }
+.ri-top button { flex: 0 0 auto; padding: 0 18px; }
+.ri-body { display: grid; gap: 10px; margin-top: 12px; }
+.ri-body[hidden] { display: none; }
+.ri-body video { display: block; width: 100%; border-radius: 10px; background: #000; }
+.ri-body .row button[hidden] { display: none; }
+.ri-del { color: var(--hot); }
 .dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .tile { position: relative; aspect-ratio: 1 / 1; background: var(--panel); border-radius: 18px; overflow: hidden; container-type: inline-size; }
 .tile > svg.gauge { display: block; width: 100%; height: 100%; }
@@ -267,6 +299,11 @@ input[type=range]:disabled { opacity: 0.6; }
       <button id="dashFilterBtn" type="button" aria-expanded="false" aria-controls="dashFilter">Anpassen</button>
     </div>
     <p id="dashState" class="dash-state">Nicht verbunden</p>
+    <div class="rec-row">
+      <button id="recBtn" type="button" class="rec-btn"><span class="rec-dot" aria-hidden="true"></span><span id="recBtnTxt">Fahrt aufnehmen</span></button>
+      <span id="recInfo" class="rec-info" role="status"></span>
+    </div>
+    <p id="recMsg" class="rec-msg" role="status" hidden></p>
     <div id="dashFilter" class="dash-filter" hidden>
       <p class="dash-tip">Mit dem Häkchen blendest du eine Anzeige ein oder aus. Die Reihenfolge änderst du mit den Pfeilen oder indem du eine Zeile am Griff rechts ziehst.</p>
       <div id="dashFilterList"></div>
@@ -278,6 +315,17 @@ input[type=range]:disabled { opacity: 0.6; }
     <div id="dashGrid" class="dash-grid"></div>
     <p id="dashEmpty" class="hint" hidden>Keine Anzeigen ausgewählt. Tippe auf „Anpassen“ und wähle aus, was du sehen möchtest.</p>
     <p class="hint">Die Werte kommen vom OBD-Adapter. Was dein Auto nicht liefert, steht als „n. v.“ da. Der Verbrauch wird aus der Luftmasse geschätzt, wenn das Auto ihn nicht direkt meldet (für Benziner). Auswahl und Reihenfolge bleiben gespeichert.</p>
+    <div class="rec-sec">
+      <h3 class="dl-h">Aufgenommene Fahrten</h3>
+      <figure id="recPrevBox" class="rec-prev-box" hidden>
+        <canvas id="recCanvas" class="rec-prev" width="1280" height="720"></canvas>
+        <figcaption>Vorschau: so sieht das Video aus.</figcaption>
+      </figure>
+      <ul id="recList" class="rec-list"></ul>
+      <p id="recEmpty" class="hint">Noch keine Fahrt aufgenommen.</p>
+      <p class="hint">„Fahrt aufnehmen“ zeichnet die Live-Daten in deiner Auswahl und Reihenfolge als Video auf, mit Datum, Uhrzeit und Fahrtzeit. Das braucht meist nur wenige MB pro Minute. Lass die App dabei geöffnet und den Bildschirm an: Ist der Bildschirm gesperrt, pausiert die Aufnahme. Die Videos bleiben auf diesem Gerät, bis du sie löschst. Auf dem iPhone legst du ein Video über „Teilen“ und dann „Video sichern“ in deinen Fotos ab.</p>
+      <p id="recStore" class="hint"></p>
+    </div>
   </section>
 
   <section id="view-obd" class="view" aria-label="OBD">
@@ -358,7 +406,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-05-3";
+  var APP_VERSION = "2026-12-05-4";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -1640,7 +1688,7 @@ input[type=range]:disabled { opacity: 0.6; }
   function dashReset() { for (var k in SIG_PIDS) { var p = SIG_PIDS[k]; p.last = -1e12; p.fail = 0; p.na = false; } }
   // Nächster fälliger Wert: der am längsten überfällige. Ist die Seite nicht offen, seltener abfragen.
   function dashPick(now) {
-    var mult = curView === "live" && !document.hidden ? 1 : 4, best = null, bestR = 1;
+    var mult = (curView === "live" || rec) && !document.hidden ? 1 : 4, best = null, bestR = 1;   // Aufnahme: alles zügig
     for (var k in dashNeed) {
       var p = SIG_PIDS[k];
       if (!p || p.na || !sigSupported(p) || (p.pid && "01" + p.pid === obd.gasPid)) continue;
@@ -1808,8 +1856,9 @@ input[type=range]:disabled { opacity: 0.6; }
     return t;
   }
 
-  function graphPaths(h) {
-    if (!h || !h.length) return ["", ""];
+  // Verlaufspunkte im Raster 100 × 50 (für die Kachel und fürs Video)
+  function graphPts(h) {
+    if (!h || !h.length) return null;
     var now = Date.now(), lo = Infinity, hi = -Infinity, i;
     h = h.concat([[now, h[h.length - 1][1]]]);   // letzter Wert gilt bis jetzt: Kurve reicht bis zum rechten Rand
     for (i = 0; i < h.length; i++) { lo = Math.min(lo, h[i][1]); hi = Math.max(hi, h[i][1]); }
@@ -1817,14 +1866,15 @@ input[type=range]:disabled { opacity: 0.6; }
     lo = mid - span / 2; hi = mid + span / 2;
     // Zeitachse: so lang wie gemessen wurde (höchstens 10 Minuten), damit die Kurve gleich die ganze Breite nutzt
     var tspan = Math.max(5000, Math.min(600000, now - h[0][0]));
-    var line = "", x0 = 0, x1 = 0;
-    for (i = 0; i < h.length; i++) {
-      var x = 100 - (now - h[i][0]) / tspan * 100, y = 46 - (h[i][1] - lo) / (hi - lo) * 38;
-      line += (i ? " L " : "M ") + x.toFixed(1) + " " + y.toFixed(1);
-      if (!i) x0 = x;
-      x1 = x;
-    }
-    return [line, line + " L " + x1.toFixed(1) + " 50 L " + x0.toFixed(1) + " 50 Z"];
+    var pts = [];
+    for (i = 0; i < h.length; i++) pts.push([100 - (now - h[i][0]) / tspan * 100, 46 - (h[i][1] - lo) / (hi - lo) * 38]);
+    return pts;
+  }
+  function graphPaths(h) {
+    var p = graphPts(h);
+    if (!p) return ["", ""];
+    var line = p.map(function (q, i) { return (i ? "L " : "M ") + q[0].toFixed(1) + " " + q[1].toFixed(1); }).join(" ");
+    return [line, line + " L " + p[p.length - 1][0].toFixed(1) + " 50 L " + p[0][0].toFixed(1) + " 50 Z"];
   }
 
   function dashStatus(now) {
@@ -1994,6 +2044,511 @@ input[type=range]:disabled { opacity: 0.6; }
     dashFilterBuild();
   });
   $("dashStd").addEventListener("click", function () { dashApply(DASH_DEFAULT); dashFilterBuild(); });
+  /* ---- Fahrt aufnehmen: die Live-Daten als Video ----
+     Die Kacheln werden zusätzlich auf eine Zeichenfläche (1280 × 720) gemalt; der Browser nimmt sie
+     als Video auf. Alle paar Sekunden wird ein Stück auf dem Gerät gespeichert (IndexedDB), damit eine
+     Aufnahme auch dann erhalten bleibt, wenn die App unterwegs geschlossen wird. */
+  var REC_W = 1280, REC_H = 720, REC_FPS = 10, REC_BPS = 600000, REC_SLICE = 3000;
+  var RP = { bg: "#12171A", panel: "#1B2226", ink: "#E6E2DA", muted: "#8D9AA2", accent: "#D08A55", track: "#2C363B", hot: "#FF6B5E" };
+  var FONT_C = "'Barlow Condensed', 'Arial Narrow', sans-serif", FONT_T = "Barlow, system-ui, -apple-system, 'Segoe UI', sans-serif";
+  var rec = null, recBusy = false, recMemList = [], recMetas = {}, recOpen = null;
+  var recCv = $("recCanvas"), recCtx = recCv.getContext("2d");
+  function acc(a) { return "rgba(208, 138, 85, " + a + ")"; }
+
+  // Videoformat: MP4 bevorzugt (läuft auf dem iPhone in Fotos), sonst WebM; null = Aufnahme nicht möglich
+  var recMimeC;
+  function recMime() {
+    if (recMimeC !== undefined) return recMimeC;
+    recMimeC = null;
+    if (!window.MediaRecorder || !recCv.captureStream) return recMimeC;
+    recMimeC = "";
+    if (!MediaRecorder.isTypeSupported) return recMimeC;
+    var list = ["video/mp4;codecs=avc1.42E01E", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+    for (var i = 0; i < list.length; i++) if (MediaRecorder.isTypeSupported(list[i])) { recMimeC = list[i]; break; }
+    return recMimeC;
+  }
+
+  // ---- Speicher auf dem Gerät ----
+  var recDBp = null;
+  function recDB() {
+    if (!recDBp) recDBp = new Promise(function (res, rej) {
+      if (!window.indexedDB) { rej(new Error("IndexedDB fehlt")); return; }
+      var r = indexedDB.open("motorsound-fahrten", 1);
+      r.onupgradeneeded = function () {
+        r.result.createObjectStore("recs", { keyPath: "id" });
+        r.result.createObjectStore("chunks", { keyPath: "k" });
+      };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+      r.onblocked = function () { rej(new Error("IndexedDB blockiert")); };
+    });
+    return recDBp;
+  }
+  function recTx(stores, mode, fn) {
+    return recDB().then(function (db) {
+      return new Promise(function (res, rej) {
+        var t = db.transaction(stores, mode), out = fn(t);
+        t.oncomplete = function () { res(out instanceof IDBRequest ? out.result : out); };
+        t.onerror = t.onabort = function () { rej(t.error || new Error("IndexedDB")); };
+      });
+    });
+  }
+  function recKey(id, seq) { return id + ":" + ("00000" + seq).slice(-6); }
+  function recRange(id) { return IDBKeyRange.bound(id + ":", id + ":~"); }
+  function recStoredMeta(m) { var o = {}; for (var k in m) if (k !== "mem") o[k] = m[k]; return o; }
+  function recAll() {
+    return recTx("recs", "readonly", function (t) { return t.objectStore("recs").getAll(); })
+      .catch(function () { return []; })
+      .then(function (all) {
+        all = all.filter(function (m) { return m.done; }).concat(recMemList);
+        all.sort(function (a, b) { return b.start - a.start; });
+        return all;
+      });
+  }
+  function recBlob(m) {
+    if (m.mem) return Promise.resolve(new Blob(m.mem, { type: m.mime }));
+    return recTx("chunks", "readonly", function (t) { return t.objectStore("chunks").getAll(recRange(m.id)); })
+      .then(function (cs) { return new Blob(cs.map(function (c) { return c.blob; }), { type: m.mime }); });
+  }
+  // Beim Start: Aufnahmen, die nicht sauber beendet wurden (App geschlossen), als unterbrochen übernehmen
+  function recRecover() {
+    return recTx("recs", "readonly", function (t) { return t.objectStore("recs").getAll(); }).then(function (all) {
+      var open = all.filter(function (m) { return !m.done && !(rec && rec.meta.id === m.id); });
+      if (!open.length) return;
+      return recTx(["recs", "chunks"], "readwrite", function (t) {
+        open.forEach(function (m) {
+          if (!m.size) { t.objectStore("recs").delete(m.id); t.objectStore("chunks").delete(recRange(m.id)); return; }
+          m.done = true; m.broken = true;
+          t.objectStore("recs").put(m);
+        });
+      });
+    }).catch(function () {});
+  }
+
+  // ---- Aufnahme ----
+  function recWait(p, ms) { return Promise.race([p, new Promise(function (r) { setTimeout(r, ms); })]); }
+  async function recStart() {
+    if (rec || recBusy) return;
+    var mime = recMime();
+    if (mime === null) { recMsg("Dieser Browser kann leider keine Videos aufnehmen."); return; }
+    recBusy = true;
+    recUI();
+    try {
+      if (document.fonts && document.fonts.load) {
+        await recWait(Promise.all([document.fonts.load("700 28px 'Barlow Condensed'"), document.fonts.load("600 12px Barlow"), document.fonts.load("400 12px Barlow")]), 1500);
+      }
+    } catch (e) {}
+    var now = Date.now(), mr = null, stream = null;
+    var meta = { id: "f" + now, start: now, end: now, size: 0, mime: mime ? mime.split(";")[0] : "video/webm", done: false };
+    rec = { meta: meta, seq: 0, q: Promise.resolve(), mem: null, timer: 0, wake: null, tick: 0, stopping: false };
+    recDraw();   // erstes Bild, bevor die Aufnahme läuft
+    try {
+      stream = recCv.captureStream(REC_FPS);
+      // Regelmäßige Schlüsselbilder: manche Browser liefern MP4-Daten nur dort, und nur Geliefertes kann gespeichert werden
+      var base = { videoBitsPerSecond: REC_BPS }, opts = [];
+      if (mime) base.mimeType = mime;
+      opts.push(Object.assign({ videoKeyFrameIntervalCount: REC_FPS * 3 }, base), base, mime ? { mimeType: mime } : null, null);
+      for (var oi = 0; oi < opts.length && !mr; oi++) {
+        try { mr = opts[oi] ? new MediaRecorder(stream, opts[oi]) : new MediaRecorder(stream); } catch (e) { if (oi === opts.length - 1) throw e; }
+      }
+    } catch (e) {
+      rec = null; recBusy = false;
+      recMsg("Die Aufnahme konnte nicht gestartet werden (" + (e && e.message || e) + ").");
+      recUI();
+      return;
+    }
+    rec.mr = mr; rec.stream = stream;
+    try { await recTx("recs", "readwrite", function (t) { t.objectStore("recs").put(recStoredMeta(meta)); }); }
+    catch (e) { rec.mem = []; }   // kein Gerätespeicher: nur im Arbeitsspeicher (geht beim Schließen verloren)
+    mr.ondataavailable = function (e) { if (e.data && e.data.size) recChunk(e.data); };
+    mr.onstop = recFinish;
+    mr.onerror = function (e) {
+      recMsg("Bei der Aufnahme ist ein Fehler aufgetreten. Bisher Aufgenommenes wird gespeichert.");
+      recStop();
+    };
+    try { mr.start(REC_SLICE); }
+    catch (e) {
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      recTx(["recs"], "readwrite", function (t) { t.objectStore("recs").delete(meta.id); }).catch(function () {});
+      rec = null; recBusy = false;
+      recMsg("Die Aufnahme konnte nicht gestartet werden (" + (e && e.message || e) + ").");
+      recUI();
+      return;
+    }
+    if (mr.mimeType) meta.mime = mr.mimeType.split(";")[0];
+    rec.timer = setInterval(recTick, 1000 / REC_FPS);
+    recBusy = false;
+    recWake();
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {}
+    recMsg(rec.mem ? "Aufnahme läuft. Achtung: Dieses Gerät erlaubt kein Zwischenspeichern, das Video geht beim Schließen der App verloren." : "");
+    recUI();
+  }
+  function recChunk(blob) {
+    var r = rec;
+    if (!r) return;
+    var seq = r.seq++, meta = r.meta;
+    if (!seq && blob.type) meta.mime = blob.type.split(";")[0];   // tatsächliches Format der Datei
+    meta.size += blob.size;
+    meta.end = Date.now();
+    if (r.mem) { r.mem.push(blob); return; }
+    var snap = recStoredMeta(meta);
+    r.q = r.q.then(function () {
+      return recTx(["chunks", "recs"], "readwrite", function (t) {
+        t.objectStore("chunks").put({ k: recKey(meta.id, seq), blob: blob });
+        t.objectStore("recs").put(snap);
+      });
+    }).catch(function () {
+      if (r.failed) return;
+      r.failed = true;
+      recMsg("Der Speicher auf dem Gerät ist voll. Die Aufnahme wurde beendet, das Bisherige ist gespeichert.");
+      recStop();
+    });
+  }
+  function recStop() {
+    if (!rec || rec.stopping) return;
+    rec.stopping = true;
+    clearInterval(rec.timer);
+    try {
+      if (rec.mr.state !== "inactive") rec.mr.stop();   // liefert das letzte Stück, dann „stop“
+      else recFinish();
+    } catch (e) { recFinish(); }
+    recUI();
+  }
+  function recFinish() {
+    var r = rec;
+    if (!r || r.finished) return;
+    r.finished = true;
+    clearInterval(r.timer);
+    try { r.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    if (r.wake) { try { r.wake.release(); } catch (e) {} }
+    r.meta.done = true;
+    r.q.then(function () {
+      if (!r.meta.size) {   // nichts aufgenommen
+        return recTx(["recs"], "readwrite", function (t) { t.objectStore("recs").delete(r.meta.id); });
+      }
+      if (r.mem) { r.meta.mem = r.mem; recMemList.push(r.meta); return; }
+      return recTx("recs", "readwrite", function (t) { t.objectStore("recs").put(recStoredMeta(r.meta)); });
+    }).catch(function () {}).then(function () {
+      rec = null;
+      recUI();
+      if (r.meta.size) {
+        if (!r.failed) recMsg("Fahrt gespeichert (" + fmtDur(r.meta.end - r.meta.start) + ", " + fmtMB(r.meta.size) + "). Du findest sie unten unter „Aufgenommene Fahrten“.");
+        recListRender(r.meta.id);
+      } else {
+        recMsg("Es wurde nichts aufgenommen. Bitte noch einmal versuchen.");
+        recListRender();
+      }
+    });
+  }
+  function recTick() {
+    if (!rec || rec.stopping) return;
+    recDraw();
+    if (++rec.tick % REC_FPS === 0) recUI();
+    // Alle 30 s: genug Speicher frei?
+    if (rec.tick % (REC_FPS * 30) === 0 && !rec.mem && navigator.storage && navigator.storage.estimate) {
+      navigator.storage.estimate().then(function (e) {
+        if (rec && e && e.quota && e.quota - e.usage < 150e6) {
+          recMsg("Der Speicher auf dem Gerät ist fast voll. Die Aufnahme wurde beendet und gespeichert.");
+          recStop();
+        }
+      }).catch(function () {});
+    }
+  }
+  function recWake() {
+    if (!rec || !navigator.wakeLock || document.hidden || (rec.wake && !rec.wake.released)) return;
+    navigator.wakeLock.request("screen").then(function (l) {
+      if (rec && !rec.finished) rec.wake = l; else l.release();
+    }).catch(function () {});
+  }
+  function recFlush() { try { if (rec && rec.mr && rec.mr.state === "recording") rec.mr.requestData(); } catch (e) {} }
+  document.addEventListener("visibilitychange", function () { if (document.hidden) recFlush(); else recWake(); });
+  window.addEventListener("pagehide", recFlush);
+
+  // ---- Video-Bild malen ----
+  var WD = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+  function fmtDate(t) { return WD[t.getDay()] + " " + pad2(t.getDate()) + "." + pad2(t.getMonth() + 1) + "." + t.getFullYear(); }
+  function fmtClock(t) { return pad2(t.getHours()) + ":" + pad2(t.getMinutes()) + ":" + pad2(t.getSeconds()); }
+  function fmtDur(ms) {
+    var s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600);
+    return h + ":" + pad2(Math.floor(s % 3600 / 60)) + ":" + pad2(s % 60);
+  }
+  function fmtMB(b) {
+    return b >= 1e9 ? (b / 1e9).toFixed(2).replace(".", ",") + " GB" : (b / 1e6).toFixed(1).replace(".", ",") + " MB";
+  }
+  function rrect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+  function fitText(c, s, max) {
+    if (c.measureText(s).width <= max) return s;
+    while (s.length > 1 && c.measureText(s + "…").width > max) s = s.slice(0, -1);
+    return s + "…";
+  }
+  function recLayout(n) {
+    var x0 = 20, y0 = 84, aw = REC_W - 40, ah = REC_H - y0 - 18, gap = 14, best = { s: 0, c: 1, r: 1 };
+    for (var c = 1; c <= Math.max(1, n); c++) {
+      var r = Math.ceil(Math.max(1, n) / c), s = Math.min((aw - gap * (c - 1)) / c, (ah - gap * (r - 1)) / r);
+      if (s > best.s + 0.5) best = { s: s, c: c, r: r };
+    }
+    best.gap = gap;
+    best.x0 = x0 + (aw - (best.c * best.s + gap * (best.c - 1))) / 2;
+    best.y0 = y0 + (ah - (best.r * best.s + gap * (best.r - 1))) / 2;
+    return best;
+  }
+  function recStatusText(now) {
+    if (obd.active) return obdEngineOff(now) ? "Motor aus" : "OBD verbunden";
+    if (obd.offline || obd.auto) return "OBD: verbinde …";
+    return "OBD nicht verbunden";
+  }
+  function recDraw() {
+    var c = recCtx, now = performance.now(), wall = new Date(), el = rec ? Date.now() - rec.meta.start : 0;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = RP.bg; c.fillRect(0, 0, REC_W, REC_H);
+    // Kopfzeile: Datum und Uhrzeit, Verbindung, Fahrtzeit
+    c.textBaseline = "alphabetic"; c.textAlign = "left";
+    c.fillStyle = RP.ink; c.font = "700 36px " + FONT_C;
+    var head = fmtDate(wall) + "   " + fmtClock(wall);
+    c.fillText(head, 24, 52);
+    var hw = c.measureText(head).width;
+    c.fillStyle = RP.muted; c.font = "600 20px " + FONT_T;
+    c.fillText(recStatusText(now), 24 + hw + 28, 50);
+    c.textAlign = "right"; c.fillStyle = RP.accent; c.font = "700 36px " + FONT_C;
+    var dur = fmtDur(el);
+    c.fillText(dur, REC_W - 24, 52);
+    var dw = c.measureText(dur).width;
+    c.fillStyle = RP.muted; c.font = "600 20px " + FONT_T;
+    c.fillText("Fahrtzeit", REC_W - 24 - dw - 12, 50);
+    c.fillStyle = RP.track; c.fillRect(24, 72, REC_W - 48, 1);
+    // Kacheln in der Reihenfolge des Live-Bereichs
+    if (!dashTiles.length) {
+      c.textAlign = "center"; c.fillStyle = RP.muted; c.font = "600 24px " + FONT_T;
+      c.fillText("Keine Anzeigen ausgewählt", REC_W / 2, REC_H / 2);
+      return;
+    }
+    var L = recLayout(dashTiles.length);
+    for (var i = 0; i < dashTiles.length; i++) {
+      var x = L.x0 + (i % L.c) * (L.s + L.gap), y = L.y0 + Math.floor(i / L.c) * (L.s + L.gap);
+      c.save();
+      c.translate(x, y); c.scale(L.s / 120, L.s / 120);   // Kachel-Raster 120 × 120 wie bei den Rundinstrumenten
+      rrect(c, 0, 0, 120, 120, 14);
+      c.fillStyle = RP.panel; c.fill(); c.clip();
+      var d = dashTiles[i].d;
+      if (d.type === "gauge") recGauge(c, d);
+      else if (d.type === "graph") recGraph(c, d);
+      else if (d.type === "num") recNum(c, d);
+      else recGroup(c, d);
+      c.restore();
+    }
+  }
+  function recGauge(c, d) {
+    var v = srcVal(d.src), num = typeof v === "number", rad = Math.PI / 180, k;
+    c.lineCap = "round";
+    for (k = 0; k <= 10; k++) {
+      var a = (135 + 27 * k) * rad, val = d.min + (d.max - d.min) * k / 10;
+      var red = (d.red != null && val >= d.red) || (d.redLow != null && val <= d.redLow);
+      c.beginPath();
+      c.moveTo(60 + 51 * Math.cos(a), 58 + 51 * Math.sin(a)); c.lineTo(60 + 56 * Math.cos(a), 58 + 56 * Math.sin(a));
+      c.strokeStyle = red ? RP.hot : RP.muted; c.lineWidth = 1.6; c.stroke();
+    }
+    c.lineWidth = 8;
+    c.beginPath(); c.arc(60, 58, 44, 135 * rad, 405 * rad); c.strokeStyle = RP.track; c.stroke();
+    var f = num ? frac01(v, d.min, d.max) : 0;
+    if (f > 0.004) {
+      if (num && ((d.red != null && v >= d.red) || (d.redLow != null && v <= d.redLow))) c.strokeStyle = RP.hot;
+      else { var g = c.createLinearGradient(20, 100, 100, 20); g.addColorStop(0, acc(0.3)); g.addColorStop(1, RP.accent); c.strokeStyle = g; }
+      c.beginPath(); c.arc(60, 58, 44, 135 * rad, (135 + 270 * f) * rad); c.stroke();
+    }
+    c.textAlign = "center";
+    c.fillStyle = num ? RP.ink : RP.muted; c.font = "700 " + (num ? 28 : 18) + "px " + FONT_C;
+    c.fillText(fmtVal(d, v), 60, 67);
+    c.fillStyle = RP.muted; c.font = "400 9px " + FONT_T;
+    c.fillText(d.unit, 60, 82);
+    c.font = "600 9.5px " + FONT_T;
+    c.fillText(fitText(c, d.label, 104), 60, 109);
+  }
+  function recGraph(c, d) {
+    var v = srcVal(d.src), num = typeof v === "number", warn = num && d.warn != null && v >= d.warn;
+    var pts = graphPts(sigHist[d.src]), i;
+    if (pts) {
+      c.save(); c.translate(0, 60); c.scale(1.2, 1.2);   // unterste Hälfte, Raster 100 × 50
+      c.beginPath();
+      for (i = 0; i < pts.length; i++) c[i ? "lineTo" : "moveTo"](pts[i][0], pts[i][1]);
+      c.lineTo(pts[pts.length - 1][0], 50); c.lineTo(pts[0][0], 50); c.closePath();
+      var g = c.createLinearGradient(0, 0, 0, 50); g.addColorStop(0, acc(0.55)); g.addColorStop(1, acc(0.04));
+      c.fillStyle = g; c.fill();
+      c.beginPath();
+      for (i = 0; i < pts.length; i++) c[i ? "lineTo" : "moveTo"](pts[i][0], pts[i][1]);
+      c.strokeStyle = warn ? RP.hot : RP.accent; c.lineWidth = 1.4; c.lineJoin = "round"; c.lineCap = "round"; c.stroke();
+      c.restore();
+    }
+    var txt = fmtVal(d, v);
+    c.textAlign = "left";
+    c.fillStyle = warn ? RP.hot : num ? RP.ink : RP.muted; c.font = "700 " + (num ? 25 : 15.6) + "px " + FONT_C;
+    c.fillText(txt, 9.6, 30);
+    var w = c.measureText(txt).width;
+    c.fillStyle = RP.muted; c.font = "400 10.8px " + FONT_T;
+    c.fillText(d.unit, 9.6 + w + 3.2, 30);
+    c.font = "600 10.8px " + FONT_T;
+    c.fillText(fitText(c, d.label, 100.8), 9.6, 45);
+  }
+  function recNum(c, d) {
+    var v = srcVal(d.src), num = typeof v === "number", txt = fmtVal(d, v), fs = 18, tw, uw;
+    for (;;) {
+      c.font = "700 " + fs + "px " + FONT_C; tw = c.measureText(txt).width;
+      c.font = "400 " + (fs * 0.6) + "px " + FONT_T; uw = d.unit ? c.measureText(" " + d.unit).width : 0;
+      if (tw + uw + 16.8 <= 106 || fs <= 10) break;
+      fs -= 1;
+    }
+    var bw = tw + uw + 16.8, bh = fs + 14.4, bx = 60 - bw / 2, by = 56 - bh / 2;
+    rrect(c, bx, by, bw, bh, 9.6);
+    c.fillStyle = RP.bg; c.fill(); c.strokeStyle = RP.track; c.lineWidth = 0.8; c.stroke();
+    c.textAlign = "left";
+    c.fillStyle = num ? RP.ink : RP.muted; c.font = "700 " + fs + "px " + FONT_C;
+    c.fillText(txt, bx + 8.4, by + 7.2 + fs * 0.82);
+    if (d.unit) { c.fillStyle = RP.muted; c.font = "400 " + (fs * 0.6) + "px " + FONT_T; c.fillText(" " + d.unit, bx + 8.4 + tw, by + 7.2 + fs * 0.82); }
+    c.textAlign = "center"; c.fillStyle = RP.muted; c.font = "600 10.8px " + FONT_T;
+    c.fillText(fitText(c, d.label, 100.8), 60, 108);
+  }
+  function recGroup(c, d) {
+    c.textAlign = "right"; c.fillStyle = RP.muted; c.font = "700 10.8px " + FONT_T;
+    c.fillText(d.label, 110.4, 19);
+    for (var j = 0; j < d.rows.length; j++) {
+      var rw = d.rows[j], v = srcVal(rw.src), top = 31.4 + j * 30, txt = fmtVal(rw, v);
+      c.font = "400 8.4px " + FONT_T; var uw = c.measureText(rw.unit).width;
+      c.font = "700 13.2px " + FONT_C; var vw = c.measureText(txt).width;
+      c.textAlign = "right";
+      c.fillStyle = RP.muted; c.font = "400 8.4px " + FONT_T; c.fillText(rw.unit, 110.4, top + 11);
+      c.fillStyle = RP.ink; c.font = "700 13.2px " + FONT_C; c.fillText(txt, 110.4 - uw - 2.4, top + 11);
+      c.textAlign = "left"; c.fillStyle = RP.muted; c.font = "400 9.6px " + FONT_T;
+      c.fillText(fitText(c, rw.label, 100.8 - uw - vw - 8), 9.6, top + 11);
+      rrect(c, 9.6, top + 14, 100.8, 3.1, 1.55); c.fillStyle = RP.track; c.fill();
+      var f = typeof v === "number" ? frac01(v, rw.min, rw.max) : 0;
+      if (f > 0) { rrect(c, 9.6, top + 14, Math.max(3.1, 100.8 * f), 3.1, 1.55); c.fillStyle = RP.accent; c.fill(); }
+    }
+  }
+
+  // ---- Bedienung ----
+  function recMsg(s) { var m = $("recMsg"); m.textContent = s || ""; m.hidden = !s; }
+  function recUI() {
+    var btn = $("recBtn"), on = !!rec, info = $("recInfo"), sup = recMime() !== null;
+    btn.classList.toggle("on", on);
+    btn.disabled = !sup || recBusy || (on && rec.stopping);
+    setText($("recBtnTxt"), !sup ? "Aufnahme nicht möglich" : recBusy ? "Startet …" : on ? (rec.stopping ? "Wird gespeichert …" : "Aufnahme beenden") : "Fahrt aufnehmen");
+    info.classList.toggle("on", on && !rec.stopping);
+    setText(info, !sup ? "Dieser Browser kann keine Videos aufnehmen." : on ? "Aufnahme " + fmtDur(Date.now() - rec.meta.start) + " · " + fmtMB(rec.meta.size) : "");
+    $("recPrevBox").hidden = !on;
+    var nb = document.querySelector('nav.tabs button[data-view="live"]');
+    if (nb) nb.classList.toggle("rec", on);
+  }
+  function recName(m) {
+    var t = new Date(m.start), ext = /mp4/.test(m.mime) ? "mp4" : /quicktime/.test(m.mime) ? "mov" : /webm/.test(m.mime) ? "webm" : "mp4";
+    return "Fahrt_" + t.getFullYear() + "-" + pad2(t.getMonth() + 1) + "-" + pad2(t.getDate()) + "_" + pad2(t.getHours()) + "-" + pad2(t.getMinutes()) + "." + ext;
+  }
+  function recListRender(openId) {
+    return recAll().then(function (all) {
+      recClose();
+      recMetas = {};
+      var h = "", total = 0;
+      all.forEach(function (m) {
+        recMetas[m.id] = m;
+        total += m.size;
+        var t = new Date(m.start);
+        h += '<li class="rec-item" data-id="' + m.id + '"><div class="ri-top"><div><b>Fahrt am ' + fmtDate(t) + ", " + pad2(t.getHours()) + ":" + pad2(t.getMinutes()) + "</b>" +
+          '<span class="ri-meta">' + fmtDur(m.end - m.start) + " · " + fmtMB(m.size) + "</span>" +
+          (m.broken ? '<span class="ri-warn">Aufnahme wurde unterbrochen (App geschlossen)</span>' : "") +
+          (m.mem ? '<span class="ri-warn">Nur bis zum Schließen der App verfügbar</span>' : "") +
+          '</div><button type="button" data-act="open">Ansehen</button></div>' +
+          '<div class="ri-body" hidden><video controls playsinline preload="metadata"></video>' +
+          '<div class="row"><button type="button" data-act="dl">Herunterladen</button><button type="button" data-act="share" hidden>Teilen …</button></div>' +
+          '<button type="button" class="ri-del" data-act="del">Löschen</button></div></li>';
+      });
+      $("recList").innerHTML = h;
+      $("recEmpty").hidden = all.length > 0;
+      var st = $("recStore");
+      st.textContent = all.length ? "Belegt: " + fmtMB(total) + "." : "";
+      if (navigator.storage && navigator.storage.estimate) {
+        navigator.storage.estimate().then(function (e) {
+          if (e && e.quota && all.length) st.textContent = "Belegt: " + fmtMB(total) + " · frei: etwa " + fmtMB(Math.max(0, e.quota - e.usage)) + ".";
+        }).catch(function () {});
+      }
+      if (openId && recMetas[openId]) recOpenItem(recMetas[openId]);
+    });
+  }
+  function recItem(id) { return $("recList").querySelector('.rec-item[data-id="' + id + '"]'); }
+  function recOpenItem(m) {
+    recClose();
+    var li = recItem(m.id);
+    if (!li) return;
+    var btn = li.querySelector('[data-act="open"]'), body = li.querySelector(".ri-body");
+    btn.textContent = "Lädt …"; btn.disabled = true;
+    recBlob(m).then(function (blob) {
+      if (!li.isConnected) return;
+      var url = URL.createObjectURL(blob), file = null, sh = body.querySelector('[data-act="share"]');
+      recOpen = { id: m.id, url: url, file: null };
+      body.querySelector("video").src = url;
+      try {
+        file = new File([blob], recName(m), { type: m.mime });
+        recOpen.file = file;
+        sh.hidden = !(navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
+      } catch (e) { sh.hidden = true; }
+      body.hidden = false;
+      btn.textContent = "Schließen"; btn.disabled = false;
+    }).catch(function () {
+      btn.textContent = "Ansehen"; btn.disabled = false;
+      recMsg("Das Video konnte nicht geladen werden.");
+    });
+  }
+  function recClose() {
+    if (!recOpen) return;
+    var li = recItem(recOpen.id);
+    if (li) {
+      var v = li.querySelector("video");
+      try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {}
+      li.querySelector(".ri-body").hidden = true;
+      li.querySelector('[data-act="open"]').textContent = "Ansehen";
+    }
+    URL.revokeObjectURL(recOpen.url);
+    recOpen = null;
+  }
+  function recDelete(id) {
+    if (recOpen && recOpen.id === id) recClose();
+    recMemList = recMemList.filter(function (m) { return m.id !== id; });
+    return recTx(["recs", "chunks"], "readwrite", function (t) {
+      t.objectStore("recs").delete(id);
+      t.objectStore("chunks").delete(recRange(id));
+    }).catch(function () {}).then(function () { recListRender(); });
+  }
+  $("recBtn").addEventListener("click", function () { if (rec) recStop(); else recStart(); });
+  $("recList").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("button[data-act]") : null;
+    if (!b) return;
+    var li = b.closest(".rec-item"), id = li.getAttribute("data-id"), m = recMetas[id], act = b.getAttribute("data-act");
+    if (!m) return;
+    if (act === "open") {
+      if (recOpen && recOpen.id === id) recClose(); else recOpenItem(m);
+    } else if (act === "dl") {
+      if (!recOpen || recOpen.id !== id) return;
+      var a = document.createElement("a");
+      a.href = recOpen.url; a.download = recName(m); a.rel = "noopener";
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { a.remove(); }, 0);
+    } else if (act === "share") {
+      if (!recOpen || recOpen.id !== id || !recOpen.file) return;
+      navigator.share({ files: [recOpen.file] }).catch(function (err) {
+        if (!err || err.name !== "AbortError") recMsg("Teilen hat nicht geklappt. Versuche „Herunterladen“.");
+      });
+    } else if (act === "del") {
+      if (b.getAttribute("data-sure")) { recDelete(id); return; }
+      b.setAttribute("data-sure", "1"); b.textContent = "Wirklich löschen? Nochmal tippen";
+      setTimeout(function () { if (b.isConnected) { b.removeAttribute("data-sure"); b.textContent = "Löschen"; } }, 4000);
+    }
+  });
+  recUI();
+  recRecover().then(function () { recListRender(); });
+
   dashBuild();
 
   /* ---- Bereiche (Tabs) ---- */

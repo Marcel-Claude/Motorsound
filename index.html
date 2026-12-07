@@ -197,6 +197,8 @@ nav.tabs button.rec::after { margin: 0 0 0 6px; }
 .ri-body[hidden] { display: none; }
 .ri-body video { display: block; width: 100%; border-radius: 10px; background: #000; }
 .ri-body .row button[hidden] { display: none; }
+.ri-tip { margin: 0; color: var(--muted); font-size: 13px; }
+.ri-tip[hidden] { display: none; }
 .ri-top .ri-trash { flex: 0 0 48px; width: 48px; padding: 0; display: grid; place-items: center; color: var(--hot); }
 .ri-trash svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ri-confirm { display: grid; gap: 8px; margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--bg); }
@@ -349,14 +351,15 @@ input[type=range]:disabled { opacity: 0.6; }
           <button type="button" class="ri-trash" data-act="del" aria-label="Beispiel-Fahrt löschen" title="Löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button></div>
           <div class="ri-confirm" hidden><span>Beispiel-Fahrt aus der Liste löschen?</span><div class="row"><button type="button" data-act="no">Abbrechen</button><button type="button" class="danger" data-act="yes">Löschen</button></div></div>
           <div class="ri-body" hidden><video controls playsinline preload="none"></video>
-            <div class="row"><button type="button" data-act="dl">Herunterladen</button><button type="button" data-act="share" hidden>Teilen …</button></div></div></li>
+            <div class="row"><button type="button" data-act="dl">Herunterladen</button><button type="button" data-act="share" hidden>Teilen …</button></div>
+            <p class="ri-tip" hidden></p></div></li>
       </ul>
       <div class="rec-more">
         <button type="button" id="recAllBtn" hidden>Alle eigenen Aufnahmen löschen</button>
         <button type="button" id="recDemoBack" hidden>Beispiel-Fahrt wieder anzeigen</button>
         <div id="recAllConfirm" class="ri-confirm" hidden><span id="recAllQ">Alle eigenen Aufnahmen löschen?</span><div class="row"><button type="button" id="recAllNo">Abbrechen</button><button type="button" class="danger" id="recAllYes">Alle löschen</button></div></div>
       </div>
-      <p class="hint">„Fahrt aufnehmen“ zeichnet alle Live-Daten auf, auch die, die du oben ausgeblendet hast. Das Video zeigt zuerst deine Anzeigen in deiner Reihenfolge, danach die übrigen, dazu Datum, Uhrzeit und Fahrtzeit; es braucht meist nur wenige MB pro Minute. Die Tabelle (CSV, öffnet sich in Excel oder Numbers) enthält zweimal pro Sekunde alle Messwerte und ist sehr klein, auch eine lange Fahrt lässt sich gut verschicken. Lass die App dabei geöffnet und den Bildschirm an: Ist der Bildschirm gesperrt, pausiert die Aufnahme. Die Videos bleiben auf diesem Gerät, bis du sie mit dem Papierkorb löschst. Auf dem iPhone legst du ein Video über „Teilen“ und dann „Video sichern“ in deinen Fotos ab.</p>
+      <p class="hint">„Fahrt aufnehmen“ zeichnet alle Live-Daten auf, auch die, die du oben ausgeblendet hast. Das Video zeigt zuerst deine Anzeigen in deiner Reihenfolge, danach die übrigen, dazu Datum, Uhrzeit und Fahrtzeit; es braucht meist nur wenige MB pro Minute. Die Tabelle (CSV, öffnet sich in Excel oder Numbers) enthält zweimal pro Sekunde alle Messwerte und ist sehr klein, auch eine lange Fahrt lässt sich gut verschicken. Lass die App dabei geöffnet und den Bildschirm an: Ist der Bildschirm gesperrt, pausiert die Aufnahme. Die Videos bleiben auf diesem Gerät, bis du sie mit dem Papierkorb löschst. Auf dem iPhone öffnet „speichern / teilen …“ das Teilen-Menü: „In Dateien sichern“ legt Video oder Tabelle in der Dateien-App ab, „Video sichern“ das Video in den Fotos, oder du schickst die Datei direkt an eine App.</p>
       <p id="recStore" class="hint"></p>
     </div>
   </section>
@@ -439,7 +442,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-07-1";
+  var APP_VERSION = "2026-12-07-2";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -2603,6 +2606,7 @@ input[type=range]:disabled { opacity: 0.6; }
           '<span class="ri-meta">' + fmtDur(m.end - m.start) + " · " + recSizeText(m) + "</span>" +
           (m.broken ? '<span class="ri-warn">Aufnahme wurde unterbrochen (App geschlossen)</span>' : "") +
           (m.mem ? '<span class="ri-warn">Nur bis zum Schließen der App verfügbar</span>' : "") +
+          (hasT ? "" : '<span class="ri-meta">Ohne Tabelle (mit einer älteren App-Version aufgenommen)</span>') +
           '</div><button type="button" data-act="open" data-lbl="' + ol + '">' + ol + "</button>" +
           '<button type="button" class="ri-trash" data-act="del" aria-label="Fahrt vom ' + fmtDate(t) + ' löschen" title="Löschen">' + ICON_TRASH + "</button></div>" +
           '<div class="ri-confirm" hidden><span>Diese Fahrt wirklich löschen?</span><div class="row"><button type="button" data-act="no">Abbrechen</button>' +
@@ -2611,7 +2615,7 @@ input[type=range]:disabled { opacity: 0.6; }
           (hasV ? '<video controls playsinline preload="metadata"></video>' +
             '<div class="row"><button type="button" data-act="dl">Video herunterladen</button><button type="button" data-act="share" hidden>Video teilen …</button></div>' : "") +
           (hasT ? '<div class="row"><button type="button" data-act="tdl">Tabelle herunterladen</button><button type="button" data-act="tshare" hidden>Tabelle teilen …</button></div>' : "") +
-          "</div></li>";
+          '<p class="ri-tip" hidden></p></div></li>';
       });
       $("recList").innerHTML = h;
       $("recEmpty").hidden = all.length > 0;
@@ -2639,6 +2643,12 @@ input[type=range]:disabled { opacity: 0.6; }
       dv.preload = "metadata"; dv.src = m.url;
       body.hidden = false;
       btn.textContent = "Schließen";
+      // fürs Teilen-Menü (auf dem iPhone der einzige Weg zum Speichern) als Datei holen
+      if (window.fetch) fetch(m.url).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) {
+        if (!b || !recOpen || recOpen.id !== m.id) return;
+        recOpen.file = recFile(b, recName(m), m.mime);
+        recBtns(body, recOpen);
+      }).catch(function () {});
       return;
     }
     btn.textContent = "Lädt …"; btn.disabled = true;
@@ -2649,13 +2659,14 @@ input[type=range]:disabled { opacity: 0.6; }
         o.url = URL.createObjectURL(res[0]);
         o.file = recFile(res[0], recName(m), m.mime);
         body.querySelector("video").src = o.url;
-        body.querySelector('[data-act="share"]').hidden = !recCanShare(o.file);
       }
       if (res[1]) {
         o.turl = URL.createObjectURL(res[1]);
         o.tfile = recFile(res[1], recName(m, "csv"), "text/csv");
-        body.querySelector('[data-act="tshare"]').hidden = !recCanShare(o.tfile);
+        // falls das Teilen-Menü keine CSV-Dateien annimmt: als Text (Name bleibt .csv)
+        if (!recCanShare(o.tfile)) { var tf = recFile(res[1], recName(m, "csv"), "text/plain"); if (recCanShare(tf)) o.tfile = tf; }
       }
+      recBtns(body, o);
       recOpen = o;
       body.hidden = false;
       btn.textContent = "Schließen"; btn.disabled = false;
@@ -2667,6 +2678,26 @@ input[type=range]:disabled { opacity: 0.6; }
   function recFile(blob, name, type) { try { return new File([blob], name, { type: type }); } catch (e) { return null; } }
   function recCanShare(f) {
     try { return !!(f && navigator.share && navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; }
+  }
+  // iPhone/iPad: „Herunterladen“ tut in manchen Browsern (z. B. Bluefy) gar nichts. Dort gibt es
+  // je Datei nur einen Knopf, der das Teilen-Menü öffnet; darin „In Dateien sichern“.
+  var REC_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  function recBtns(body, o) {
+    var one = false;
+    [["dl", "share", o.file, "Video"], ["tdl", "tshare", o.tfile, "Tabelle"]].forEach(function (k) {
+      var dl = body.querySelector('[data-act="' + k[0] + '"]'), sh = body.querySelector('[data-act="' + k[1] + '"]');
+      if (!dl || !sh) return;
+      var can = recCanShare(k[2]), ios = can && REC_IOS;
+      sh.hidden = !can;
+      dl.hidden = ios;
+      if (ios) { sh.textContent = (o.demo ? "Speichern" : k[3] + " speichern") + " / teilen …"; one = true; }
+    });
+    var tip = body.querySelector(".ri-tip");
+    if (tip) {
+      tip.hidden = !one;
+      tip.textContent = "Im Menü, das sich öffnet: „In Dateien sichern“ legt die Datei in der Dateien-App ab" +
+        (body.querySelector("video") ? ", „Video sichern“ das Video in den Fotos" : "") + ". Oder direkt an eine App schicken.";
+    }
   }
   function recClose() {
     if (!recOpen) return;
@@ -2715,7 +2746,10 @@ input[type=range]:disabled { opacity: 0.6; }
       var f = recOpen && recOpen.id === id ? (act === "share" ? recOpen.file : recOpen.tfile) : null;
       if (!f) return;
       navigator.share({ files: [f] }).catch(function (err) {
-        if (!err || err.name !== "AbortError") recMsg("Teilen hat nicht geklappt. Versuche „Herunterladen“.");
+        if (err && err.name === "AbortError") return;
+        var d = li.querySelector('[data-act="' + (act === "share" ? "dl" : "tdl") + '"]');
+        if (d) d.hidden = false;   // Ersatzweg wieder anbieten
+        recMsg("Teilen hat nicht geklappt. Versuche „Herunterladen“.");
       });
     } else if (act === "del" || act === "no") {   // Rückfrage zeigen oder wieder schließen
       var cf = li.querySelector(".ri-confirm");

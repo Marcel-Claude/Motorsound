@@ -198,6 +198,15 @@ nav.tabs button.rec::after { margin: 0 0 0 6px; }
 .ri-body video { display: block; width: 100%; border-radius: 10px; background: #000; }
 .ri-body .row button[hidden] { display: none; }
 .ri-tip { margin: 0; color: var(--muted); font-size: 13px; }
+.ri-render { display: grid; gap: 6px; margin-top: 10px; }
+.ri-render button[hidden], .ri-render [hidden] { display: none; }
+.ri-rnote { color: var(--muted); font-size: 13px; }
+.ri-prog { display: grid; gap: 6px; }
+.ri-bar { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.ri-bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width 0.3s ease-out; }
+.ri-prog .row { align-items: center; }
+.ri-ptxt { flex: 1 1 auto; font-size: 14px; font-variant-numeric: tabular-nums; }
+.ri-prog .row button { flex: 0 0 auto; padding: 0 18px; }
 .ri-tip[hidden] { display: none; }
 .ri-top .ri-trash { flex: 0 0 48px; width: 48px; padding: 0; display: grid; place-items: center; color: var(--hot); }
 .ri-trash svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -323,7 +332,7 @@ input[type=range]:disabled { opacity: 0.6; }
       <span id="recInfo" class="rec-info" role="status"></span>
     </div>
     <div class="rec-opts">
-      <label><input type="checkbox" id="recVideo" checked> Video mitaufnehmen</label>
+      <label><input type="checkbox" id="recVideo"> <span id="recVideoLbl">Video mitaufnehmen</span></label>
       <small id="recVideoNote">Die Tabelle mit allen Messwerten wird immer aufgenommen.</small>
     </div>
     <p id="recMsg" class="rec-msg" role="status" hidden></p>
@@ -337,7 +346,7 @@ input[type=range]:disabled { opacity: 0.6; }
     </div>
     <div id="dashGrid" class="dash-grid"></div>
     <p id="dashEmpty" class="hint" hidden>Keine Anzeigen ausgewählt. Tippe auf „Anpassen“ und wähle aus, was du sehen möchtest.</p>
-    <p class="hint">Die Werte kommen vom OBD-Adapter. Was dein Auto nicht liefert, steht als „n. v.“ da. Der Verbrauch wird aus der Luftmasse geschätzt, wenn das Auto ihn nicht direkt meldet (für Benziner). Auswahl und Reihenfolge bleiben gespeichert.</p>
+    <p class="hint">Die Werte kommen vom OBD-Adapter. Was dein Auto nicht liefert, steht als „n. v.“ da. Der Verbrauch wird aus der Luftmasse geschätzt, wenn das Auto ihn nicht direkt meldet (für Benziner). Der Tankinhalt wird wie im Auto über drei Minuten geglättet, weil der Sprit beim Fahren schwappt. Auswahl und Reihenfolge bleiben gespeichert.</p>
     <div class="rec-sec">
       <h3 class="dl-h">Aufgenommene Fahrten</h3>
       <figure id="recPrevBox" class="rec-prev-box" hidden>
@@ -359,7 +368,7 @@ input[type=range]:disabled { opacity: 0.6; }
         <button type="button" id="recDemoBack" hidden>Beispiel-Fahrt wieder anzeigen</button>
         <div id="recAllConfirm" class="ri-confirm" hidden><span id="recAllQ">Alle eigenen Aufnahmen löschen?</span><div class="row"><button type="button" id="recAllNo">Abbrechen</button><button type="button" class="danger" id="recAllYes">Alle löschen</button></div></div>
       </div>
-      <p class="hint">„Fahrt aufnehmen“ zeichnet alle Live-Daten auf, auch die, die du oben ausgeblendet hast. Das Video zeigt zuerst deine Anzeigen in deiner Reihenfolge, danach die übrigen, dazu Datum, Uhrzeit und Fahrtzeit; es braucht meist nur wenige MB pro Minute. Die Tabelle (CSV, öffnet sich in Excel oder Numbers) enthält zweimal pro Sekunde alle Messwerte und ist sehr klein, auch eine lange Fahrt lässt sich gut verschicken. Lass die App dabei geöffnet und den Bildschirm an: Ist der Bildschirm gesperrt, pausiert die Aufnahme. Die Videos bleiben auf diesem Gerät, bis du sie mit dem Papierkorb löschst. Auf dem iPhone öffnet „speichern / teilen …“ das Teilen-Menü: „In Dateien sichern“ legt Video oder Tabelle in der Dateien-App ab, „Video sichern“ das Video in den Fotos, oder du schickst die Datei direkt an eine App.</p>
+      <p class="hint">„Fahrt aufnehmen“ zeichnet alle Live-Daten auf, auch die, die du oben ausgeblendet hast: fünfmal pro Sekunde alle Messwerte als Tabelle (CSV, öffnet sich in Excel oder Numbers). Das belastet das Handy kaum, und auch eine lange Fahrt bleibt klein genug zum Verschicken. Nach der Fahrt machst du mit „Video erstellen“ daraus ein flüssiges Video mit 25 Bildern pro Sekunde: zuerst deine Anzeigen in deiner Reihenfolge, danach die übrigen, dazu Datum, Uhrzeit und Fahrtzeit. Lass die App beim Aufnehmen und beim Erstellen geöffnet und den Bildschirm an: Ist der Bildschirm gesperrt, pausiert sie. Die Fahrten bleiben auf diesem Gerät, bis du sie mit dem Papierkorb löschst. Auf dem iPhone öffnet „speichern / teilen …“ das Teilen-Menü: „In Dateien sichern“ legt Video oder Tabelle in der Dateien-App ab, „Video sichern“ das Video in den Fotos, oder du schickst die Datei direkt an eine App.</p>
       <p id="recStore" class="hint"></p>
     </div>
   </section>
@@ -442,7 +451,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-07-2";
+  var APP_VERSION = "2026-12-07-3";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -1647,7 +1656,7 @@ input[type=range]:disabled { opacity: 0.6; }
     iat:      { pid: "0F", n: 1, every: 3000,  f: tempC },
     ambient:  { pid: "46", n: 1, every: 10000, f: tempC },
     baro:     { pid: "33", n: 1, every: 30000, f: function (a) { return a[0]; } },
-    fuel:     { pid: "2F", n: 1, every: 10000, f: pct },
+    fuel:     { pid: "2F", n: 1, every: 5000,  f: pct },   // wird geglättet, siehe fuelSmooth
     runtime:  { pid: "1F", n: 2, every: 5000,  f: function (a) { return a[0] * 256 + a[1]; } },
     odo:      { pid: "A6", n: 4, every: 30000, f: function (a) { return (((a[0] * 256 + a[1]) * 256 + a[2]) * 256 + a[3]) / 10; } },
     volt:     { at: "ATRV", every: 2000 }      // Spannung misst der Adapter selbst, geht bei jedem Auto
@@ -1754,8 +1763,21 @@ input[type=range]:disabled { opacity: 0.6; }
       p.na = true;   // Das Auto antwortet, kennt diesen Wert aber nicht
     }
   }
+  // Tankinhalt: Der Geber im Tank misst den Spritstand direkt. Beim Bremsen, Anfahren und in Kurven
+  // schwappt der Sprit, dann springt der Wert um 10 % und mehr. Wie die Tankanzeige im Auto zeigen wir
+  // deshalb den Median der letzten drei Minuten. Nach einer längeren Pause (z. B. Tanken) neu anfangen.
+  var FUEL_WIN = 180000, FUEL_GAP = 90000, fuelBuf = [];
+  function fuelSmooth(v) {
+    var now = Date.now();
+    if (fuelBuf.length && now - fuelBuf[fuelBuf.length - 1][0] > FUEL_GAP) fuelBuf = [];
+    fuelBuf.push([now, v]);
+    while (now - fuelBuf[0][0] > FUEL_WIN) fuelBuf.shift();
+    var a = fuelBuf.map(function (q) { return q[1]; }).sort(function (x, y) { return x - y; }), n = a.length;
+    return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2;
+  }
   function sigSet(k, v) {
     if (typeof v !== "number" || !isFinite(v)) return;
+    if (k === "fuel") { sig.fuelRaw = { v: v, t: performance.now() }; v = fuelSmooth(v); }
     sig[k] = { v: v, t: performance.now() };
     if (k === "speed") obd.speed = Math.round(v);
     if (HIST_KEYS[k]) {
@@ -1800,6 +1822,10 @@ input[type=range]:disabled { opacity: 0.6; }
       if (src === "lph") return lph;
       var sp = sigVal("speed");
       return sp != null && sp >= 5 ? lph / sp * 100 : null;   // im Stand gibt es keinen Wert pro 100 km
+    }
+    if (src === "fuelRaw") {   // ungeglätteter Tankinhalt (nur für die Tabelle)
+      var fv = srcVal("fuel");
+      return typeof fv === "number" && sig.fuelRaw ? sig.fuelRaw.v : fv;
     }
     if (src === "boost") {
       var mp = sigVal("map");
@@ -1895,9 +1921,10 @@ input[type=range]:disabled { opacity: 0.6; }
   }
 
   // Verlaufspunkte im Raster 100 × 50 (für die Kachel und fürs Video)
-  function graphPts(h) {
+  function graphPts(h, now) {   // now: Zeitpunkt am rechten Rand (Standard: jetzt)
     if (!h || !h.length) return null;
-    var now = Date.now(), lo = Infinity, hi = -Infinity, i;
+    var lo = Infinity, hi = -Infinity, i;
+    now = now || Date.now();
     h = h.concat([[now, h[h.length - 1][1]]]);   // letzter Wert gilt bis jetzt: Kurve reicht bis zum rechten Rand
     for (i = 0; i < h.length; i++) { lo = Math.min(lo, h[i][1]); hi = Math.max(hi, h[i][1]); }
     var mid = (lo + hi) / 2, span = Math.max(10, (hi - lo) * 1.2);
@@ -2082,13 +2109,15 @@ input[type=range]:disabled { opacity: 0.6; }
     dashFilterBuild();
   });
   $("dashStd").addEventListener("click", function () { dashApply(DASH_DEFAULT); dashFilterBuild(); });
-  /* ---- Fahrt aufnehmen: Live-Daten als Video und als Tabelle ----
-     Video: Die Kacheln werden zusätzlich auf eine Zeichenfläche (1280 × 720) gemalt; der Browser nimmt sie auf.
-     Tabelle: zweimal pro Sekunde eine Zeile mit allen Messwerten (CSV für Excel/Numbers).
-     Beides wird laufend auf dem Gerät gespeichert (IndexedDB), damit eine Aufnahme auch dann
+  /* ---- Fahrt aufnehmen: Live-Daten als Tabelle, daraus nach der Fahrt ein Video ----
+     Tabelle: fünfmal pro Sekunde eine Zeile mit allen Messwerten (CSV für Excel/Numbers). Kostet unterwegs fast nichts.
+     Video: Nach der Fahrt malt die App aus der Tabelle 25 Bilder pro Sekunde (Zeiger gleiten wie live) und lässt
+     sie vom Videochip kodieren (WebCodecs), siehe recRender. Kann der Browser das nicht, wird das Video wie
+     früher schon während der Fahrt aufgenommen (Kacheln auf eine Zeichenfläche 1280 × 720 malen, MediaRecorder).
+     Alles wird laufend auf dem Gerät gespeichert (IndexedDB), damit eine Aufnahme auch dann
      erhalten bleibt, wenn die App unterwegs geschlossen wird. */
   var REC_W = 1280, REC_H = 720, REC_FPS = 5, REC_BPS = 600000, REC_SLICE = 3000;
-  var REC_ROW_MS = 500, REC_ROW_FLUSH = 20;   // Tabelle: Zeile alle 0,5 s, alle 10 s speichern
+  var REC_ROW_MS = 200, REC_ROW_FLUSH = 50;   // Tabelle: Zeile alle 0,2 s, alle 10 s speichern
   var RP = { bg: "#12171A", panel: "#1B2226", ink: "#E6E2DA", muted: "#8D9AA2", accent: "#D08A55", track: "#2C363B", hot: "#FF6B5E" };
   var FONT_C = "'Barlow Condensed', 'Arial Narrow', sans-serif", FONT_T = "Barlow, system-ui, -apple-system, 'Segoe UI', sans-serif";
   var rec = null, recBusy = false, recMemList = [], recMetas = {}, recOpen = null;
@@ -2113,7 +2142,7 @@ input[type=range]:disabled { opacity: 0.6; }
   var REC_COLS = [
     ["Geschwindigkeit km/h", "speed", 0], ["Drehzahl U/min", "rpm", 0], ["Motorlast %", "load", 1], ["Drosselklappe %", "throttle", 1],
     ["Gaspedal %", "pedal", 0], ["Kühlmittel °C", "coolant", 0], ["Öltemperatur °C", "oil", 0], ["Ansaugluft °C", "iat", 0],
-    ["Außentemperatur °C", "ambient", 0], ["Spannung V", "volt", 2], ["Tankinhalt %", "fuel", 1], ["Kilometerstand km", "odo", 1],
+    ["Außentemperatur °C", "ambient", 0], ["Spannung V", "volt", 2], ["Tankinhalt %", "fuel", 1], ["Tankinhalt Rohwert %", "fuelRaw", 1], ["Kilometerstand km", "odo", 1],
     ["Verbrauch L/h", "lph", 2], ["Verbrauch L/100 km", "l100", 1], ["Saugrohrdruck kPa", "map", 0], ["Luftmasse g/s", "maf", 2],
     ["Ladedruck bar", "boost", 2], ["Luftdruck kPa", "baro", 0], ["Motorlaufzeit s", "runtime", 0]
   ];
@@ -2206,7 +2235,7 @@ input[type=range]:disabled { opacity: 0.6; }
   }
   function recBlob(m) {
     if (m.mem) return Promise.resolve(new Blob(m.mem, { type: m.mime }));
-    return recTx("chunks", "readonly", function (t) { return t.objectStore("chunks").getAll(recVRange(m.id)); })
+    return recTx("chunks", "readonly", function (t) { return t.objectStore("chunks").getAll(m.rendered ? recRRange(m.id) : recVRange(m.id)); })
       .then(function (cs) { return new Blob(cs.map(function (c) { return c.blob; }), { type: m.mime }); });
   }
   function recTable(m) {
@@ -2219,6 +2248,10 @@ input[type=range]:disabled { opacity: 0.6; }
   function recRecover() {
     return recTx("recs", "readonly", function (t) { return t.objectStore("recs").getAll(); }).then(function (all) {
       var open = all.filter(function (m) { return !m.done && !(rec && rec.meta.id === m.id); });
+      var stray = all.filter(function (m) { return m.done && m.tbl && !m.rendered && !(rr && rr.id === m.id); });
+      if (stray.length) recTx("chunks", "readwrite", function (t) {   // Reste eines abgebrochenen „Video erstellen“
+        stray.forEach(function (m) { t.objectStore("chunks").delete(recRRange(m.id)); });
+      }).catch(function () {});
       if (!open.length) return;
       return recTx(["recs", "chunks"], "readwrite", function (t) {
         open.forEach(function (m) {
@@ -2236,6 +2269,7 @@ input[type=range]:disabled { opacity: 0.6; }
   function recVideoOn() { return $("recVideo").checked && recMime() !== null; }
   async function recStart() {
     if (rec || recBusy) return;
+    if (rr) { recMsg("Gerade wird ein Video erstellt. Warte, bis es fertig ist, oder brich es ab."); return; }
     var mime = recMime(), video = recVideoOn();
     recBusy = true;
     recUI();
@@ -2347,7 +2381,8 @@ input[type=range]:disabled { opacity: 0.6; }
       dashNeed = dashNeeded();
       recUI();
       if (any) {
-        if (!r.failed) recMsg("Fahrt gespeichert (" + fmtDur(m.end - m.start) + " · " + recSizeText(m) + "). Du findest sie unten unter „Aufgenommene Fahrten“.");
+        if (!r.failed) recMsg("Fahrt gespeichert (" + fmtDur(m.end - m.start) + " · " + recSizeText(m) + "). Du findest sie unten unter „Aufgenommene Fahrten“." +
+          (recRenderCfg && !r.mem ? " Dort machst du mit „" + (m.video ? "Flüssiges Video erstellen" : "Video erstellen") + "“ ein flüssiges Video daraus." : ""));
         recListRender(m.id);
       } else {
         recMsg("Es wurde nichts aufgenommen. Bitte noch einmal versuchen.");
@@ -2362,8 +2397,8 @@ input[type=range]:disabled { opacity: 0.6; }
   function recRowTick() {   // Tabellenzeile, Anzeige, Speicherprüfung
     if (!rec || rec.stopping) return;
     recRow();
-    if (++rec.tick % 2 === 0) recUI();
-    if (rec.tick % 60 === 0 && !rec.mem && navigator.storage && navigator.storage.estimate) {   // alle 30 s
+    if (++rec.tick % 5 === 0) recUI();   // jede Sekunde
+    if (rec.tick % 150 === 0 && !rec.mem && navigator.storage && navigator.storage.estimate) {   // alle 30 s
       navigator.storage.estimate().then(function (e) {
         if (rec && e && e.quota && e.quota - e.usage < 150e6) {
           recMsg("Der Speicher auf dem Gerät ist fast voll. Die Aufnahme wurde beendet und gespeichert.");
@@ -2426,8 +2461,15 @@ input[type=range]:disabled { opacity: 0.6; }
     if (obd.offline || obd.auto) return "OBD: verbinde …";
     return "OBD nicht verbunden";
   }
-  function recDraw() {
-    var c = recCtx, now = performance.now(), wall = new Date(), el = rec ? Date.now() - rec.meta.start : 0;
+  // Was ein Bild zeigt: Uhrzeit, Fahrtzeit, Verbindung und die Werte (val: Zahl, arc: Stand der Zeiger, hist: Verlauf).
+  // Live kommt alles von den aktuellen Messwerten, beim Erstellen nach der Fahrt aus der Tabelle (rrFrame).
+  function recLiveFrame() {
+    return { wall: Date.now(), el: rec ? Date.now() - rec.meta.start : 0, status: recStatusText(performance.now()),
+      val: srcVal, arc: srcVal, hist: function (k) { return sigHist[k]; } };
+  }
+  function recDraw(c, f) {
+    c = c || recCtx; f = f || recLiveFrame();
+    var wall = new Date(f.wall), el = f.el;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = RP.bg; c.fillRect(0, 0, REC_W, REC_H);
     // Kopfzeile: Datum und Uhrzeit, Verbindung, Fahrtzeit
@@ -2437,7 +2479,7 @@ input[type=range]:disabled { opacity: 0.6; }
     c.fillText(head, 24, 52);
     var hw = c.measureText(head).width;
     c.fillStyle = RP.muted; c.font = "600 20px " + FONT_T;
-    c.fillText(recStatusText(now), 24 + hw + 28, 50);
+    c.fillText(f.status, 24 + hw + 28, 50);
     c.textAlign = "right"; c.fillStyle = RP.accent; c.font = "700 36px " + FONT_C;
     var dur = fmtDur(el);
     c.fillText(dur, REC_W - 24, 52);
@@ -2454,18 +2496,18 @@ input[type=range]:disabled { opacity: 0.6; }
       rrect(c, 0, 0, 120, 120, 14);
       c.fillStyle = RP.panel; c.fill(); c.clip();
       var d = list[i];
-      if (d.type === "gauge") recGauge(c, d);
-      else if (d.type === "graph") recGraph(c, d);
-      else if (d.type === "num") recNum(c, d);
-      else recGroup(c, d);
+      if (d.type === "gauge") recGauge(c, d, f);
+      else if (d.type === "graph") recGraph(c, d, f);
+      else if (d.type === "num") recNum(c, d, f);
+      else recGroup(c, d, f);
       c.restore();
     }
   }
   function recDashList() {
     return dashSel.concat(DASH.map(function (d) { return d.id; }).filter(function (id) { return dashSel.indexOf(id) < 0; })).map(dashById);
   }
-  function recGauge(c, d) {
-    var v = srcVal(d.src), num = typeof v === "number", rad = Math.PI / 180, k;
+  function recGauge(c, d, fr) {
+    var v = fr.val(d.src), av = fr.arc(d.src), num = typeof v === "number", rad = Math.PI / 180, k;
     c.lineCap = "round";
     for (k = 0; k <= 10; k++) {
       var a = (135 + 27 * k) * rad, val = d.min + (d.max - d.min) * k / 10;
@@ -2476,7 +2518,7 @@ input[type=range]:disabled { opacity: 0.6; }
     }
     c.lineWidth = 8;
     c.beginPath(); c.arc(60, 58, 44, 135 * rad, 405 * rad); c.strokeStyle = RP.track; c.stroke();
-    var f = num ? frac01(v, d.min, d.max) : 0;
+    var f = num && typeof av === "number" ? frac01(av, d.min, d.max) : 0;
     if (f > 0.004) {
       if (num && ((d.red != null && v >= d.red) || (d.redLow != null && v <= d.redLow))) c.strokeStyle = RP.hot;
       else { var g = c.createLinearGradient(20, 100, 100, 20); g.addColorStop(0, acc(0.3)); g.addColorStop(1, RP.accent); c.strokeStyle = g; }
@@ -2490,9 +2532,9 @@ input[type=range]:disabled { opacity: 0.6; }
     c.font = "600 9.5px " + FONT_T;
     c.fillText(fitText(c, d.label, 104), 60, 109);
   }
-  function recGraph(c, d) {
-    var v = srcVal(d.src), num = typeof v === "number", warn = num && d.warn != null && v >= d.warn;
-    var pts = graphPts(sigHist[d.src]), i;
+  function recGraph(c, d, fr) {
+    var v = fr.val(d.src), num = typeof v === "number", warn = num && d.warn != null && v >= d.warn;
+    var pts = graphPts(fr.hist(d.src), fr.wall), i;
     if (pts) {
       c.save(); c.translate(0, 60); c.scale(1.2, 1.2);   // unterste Hälfte, Raster 100 × 50
       c.beginPath();
@@ -2515,8 +2557,8 @@ input[type=range]:disabled { opacity: 0.6; }
     c.font = "600 10.8px " + FONT_T;
     c.fillText(fitText(c, d.label, 100.8), 9.6, 45);
   }
-  function recNum(c, d) {
-    var v = srcVal(d.src), num = typeof v === "number", txt = fmtVal(d, v), fs = 18, tw, uw;
+  function recNum(c, d, fr) {
+    var v = fr.val(d.src), num = typeof v === "number", txt = fmtVal(d, v), fs = 18, tw, uw;
     for (;;) {
       c.font = "700 " + fs + "px " + FONT_C; tw = c.measureText(txt).width;
       c.font = "400 " + (fs * 0.6) + "px " + FONT_T; uw = d.unit ? c.measureText(" " + d.unit).width : 0;
@@ -2533,11 +2575,11 @@ input[type=range]:disabled { opacity: 0.6; }
     c.textAlign = "center"; c.fillStyle = RP.muted; c.font = "600 10.8px " + FONT_T;
     c.fillText(fitText(c, d.label, 100.8), 60, 108);
   }
-  function recGroup(c, d) {
+  function recGroup(c, d, fr) {
     c.textAlign = "right"; c.fillStyle = RP.muted; c.font = "700 10.8px " + FONT_T;
     c.fillText(d.label, 110.4, 19);
     for (var j = 0; j < d.rows.length; j++) {
-      var rw = d.rows[j], v = srcVal(rw.src), top = 31.4 + j * 30, txt = fmtVal(rw, v);
+      var rw = d.rows[j], v = fr.val(rw.src), av = fr.arc(rw.src), top = 31.4 + j * 30, txt = fmtVal(rw, v);
       c.font = "400 8.4px " + FONT_T; var uw = c.measureText(rw.unit).width;
       c.font = "700 13.2px " + FONT_C; var vw = c.measureText(txt).width;
       c.textAlign = "right";
@@ -2546,10 +2588,280 @@ input[type=range]:disabled { opacity: 0.6; }
       c.textAlign = "left"; c.fillStyle = RP.muted; c.font = "400 9.6px " + FONT_T;
       c.fillText(fitText(c, rw.label, 100.8 - uw - vw - 8), 9.6, top + 11);
       rrect(c, 9.6, top + 14, 100.8, 3.1, 1.55); c.fillStyle = RP.track; c.fill();
-      var f = typeof v === "number" ? frac01(v, rw.min, rw.max) : 0;
+      var f = typeof v === "number" && typeof av === "number" ? frac01(av, rw.min, rw.max) : 0;
       if (f > 0) { rrect(c, 9.6, top + 14, Math.max(3.1, 100.8 * f), 3.1, 1.55); c.fillStyle = RP.accent; c.fill(); }
     }
   }
+
+  /* ---- Video nach der Fahrt erstellen ----
+     Aus der Tabelle (5 Zeilen pro Sekunde) malt die App 25 Bilder pro Sekunde mit denselben Kacheln wie live;
+     die Zeiger gleiten gleichmäßig von Messwert zu Messwert. Der Videochip kodiert die Bilder (WebCodecs, H.264), die App
+     packt sie selbst in eine MP4-Datei. Die Stücke landen gleich im Gerätespeicher (Schlüssel „id:v000001“ …,
+     der Dateikopf zuletzt als „id:v000000“), damit auch lange Fahrten nicht den Arbeitsspeicher füllen. */
+  var RR_FPS = 25, RR_BPS = 1000000, RR_KEY_S = 4, RR_GROUP = 2000000, RR_QUEUE = 6;
+  var recRenderCfg, rr = null;   // recRenderCfg: undefined = wird geprüft, null = geht nicht, sonst Einstellung
+  function recRKey(id, seq) { return id + ":v" + pad6(seq); }
+  function recRRange(id) { return IDBKeyRange.bound(id + ":v", id + ":v~"); }
+  function recRenderCheck() {
+    if (typeof VideoEncoder !== "function" || typeof VideoFrame !== "function" || !VideoEncoder.isConfigSupported) return Promise.resolve(null);
+    // H.264 Baseline: ohne vertauschte Bildreihenfolge, läuft überall (auch in Fotos auf dem iPhone)
+    var codecs = ["avc1.42001f", "avc1.42e01f"], i = 0;
+    function next() {
+      if (i >= codecs.length) return null;
+      var cfg = { codec: codecs[i++], width: REC_W, height: REC_H, bitrate: RR_BPS, framerate: RR_FPS, avc: { format: "avc" } };
+      return VideoEncoder.isConfigSupported(cfg).then(function (r) { return r && r.supported ? cfg : next(); }, next);
+    }
+    return Promise.resolve().then(next).catch(function () { return null; });
+  }
+  var REC_SRC_BY_HEAD = {};
+  REC_COLS.forEach(function (c) { REC_SRC_BY_HEAD[c[0]] = c[1]; });
+  function recParse(text) {   // Tabelle zurück in Zahlen: [{ t: Sekunden, st: Status, v: { src: Zahl | null | "na" } }]
+    var lines = text.replace(/^﻿/, "").split(/\r?\n/), head = (lines[0] || "").split(";");
+    var ti = head.indexOf("Fahrtzeit s"), si = head.indexOf("Status"), cols = [], rows = [];
+    head.forEach(function (h, i) { if (REC_SRC_BY_HEAD[h]) cols.push([i, REC_SRC_BY_HEAD[h]]); });
+    for (var l = 1; l < lines.length; l++) {
+      if (!lines[l]) continue;
+      var c = lines[l].split(";"), t = parseFloat((c[ti] || "").replace(",", "."));
+      if (!isFinite(t)) continue;
+      var v = {};
+      for (var k = 0; k < cols.length; k++) {
+        var x = c[cols[k][0]];
+        v[cols[k][1]] = x === "n.v." ? "na" : x ? parseFloat(x.replace(",", ".")) : null;
+        if (typeof v[cols[k][1]] === "number" && !isFinite(v[cols[k][1]])) v[cols[k][1]] = null;
+      }
+      rows.push({ t: t, st: si >= 0 ? c[si] : "", v: v });
+    }
+    return rows;
+  }
+  var RR_ST = { "an": "OBD verbunden", "Motor aus": "Motor aus", "verbinde": "OBD: verbinde …", "nicht verbunden": "OBD nicht verbunden" };
+  function rrHist(st, row) {   // Verlaufskurven wie live: etwa alle 3 s ein Punkt, höchstens 10 Minuten
+    var wall = st.start + row.t * 1000;
+    for (var k in HIST_KEYS) {
+      var v = row.v[k];
+      if (typeof v !== "number" || (st.ht[k] && wall - st.ht[k] < 3000)) continue;
+      st.ht[k] = wall;
+      var h = st.hist[k] || (st.hist[k] = []);
+      h.push([wall, v]);
+      while (h.length && wall - h[0][0] > 600000) h.shift();
+    }
+  }
+  function rrFrame(st, t) {
+    var rows = st.rows;
+    while (st.i + 1 < rows.length && rows[st.i + 1].t <= t) { st.i++; rrHist(st, rows[st.i]); }
+    var r = rows[st.i], n = rows[st.i + 1];
+    // Zeiger und Balken gleiten gleichmäßig von Messwert zu Messwert; die Zahlen zeigen den gemessenen Wert
+    var f = n && n.t - r.t > 0 && n.t - r.t < 1.5 ? Math.max(0, Math.min(1, (t - r.t) / (n.t - r.t))) : 0;
+    return { wall: st.start + t * 1000, el: t * 1000, status: RR_ST[r.st] || r.st || "",
+      val: function (s) { return s in r.v ? r.v[s] : null; },
+      arc: function (s) {
+        var x = s in r.v ? r.v[s] : null, y = f && n.v[s];
+        return typeof x === "number" && typeof y === "number" ? x + (y - x) * f : x;
+      },
+      hist: function (s) { return st.hist[s]; } };
+  }
+  // MP4-Dateikopf (ftyp, moov, mdat-Kopf) für Bilder mit fester Bildrate, je Bild ein Stück
+  function mp4Head(avcC, sizes, keys, fps, w, h) {
+    var N = sizes.length, ts = fps * 1000, mdur = Math.round(N * 1000 / fps), total = 0, i;
+    for (i = 0; i < N; i++) total += sizes[i];
+    function u32(n) { return [n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255]; }
+    function u16(n) { return [n >>> 8 & 255, n & 255]; }
+    function str(x) { var a = []; for (var j = 0; j < x.length; j++) a.push(x.charCodeAt(j)); return a; }
+    function zeros(n) { var a = []; while (n--) a.push(0); return a; }
+    function list(arr) { var a = new Uint8Array(arr.length * 4), dv = new DataView(a.buffer); for (var j = 0; j < arr.length; j++) dv.setUint32(j * 4, arr[j]); return a; }
+    function box(type, parts) {
+      var len = 8, o = 8;
+      parts.forEach(function (p) { len += p.length; });
+      var out = new Uint8Array(len);
+      out.set(u32(len), 0); out.set(str(type), 4);
+      parts.forEach(function (p) { out.set(p, o); o += p.length; });
+      return out;
+    }
+    function full(type, ver, flags, parts) { return box(type, [[ver].concat(u32(flags).slice(1))].concat(parts)); }
+    var M = [].concat(u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000));
+    var ftyp = box("ftyp", [str("isom"), u32(512), str("isomiso2avc1mp41")]);
+    function moov(offs) {
+      var avc1 = box("avc1", [zeros(6), u16(1), zeros(16), u16(w), u16(h), u32(0x480000), u32(0x480000), u32(0), u16(1), zeros(32), u16(0x18), u16(0xffff), box("avcC", [avcC])]);
+      var stbl = box("stbl", [
+        full("stsd", 0, 0, [u32(1), avc1]),
+        full("stts", 0, 0, [u32(1), u32(N), u32(1000)]),
+        full("stss", 0, 0, [u32(keys.length), list(keys)]),
+        full("stsc", 0, 0, [u32(1), u32(1), u32(1), u32(1)]),
+        full("stsz", 0, 0, [u32(0), u32(N), list(sizes)]),
+        full("stco", 0, 0, [u32(N), list(offs)])
+      ]);
+      var minf = box("minf", [full("vmhd", 0, 1, [zeros(8)]), box("dinf", [full("dref", 0, 0, [u32(1), full("url ", 0, 1, [])])]), stbl]);
+      var mdia = box("mdia", [
+        full("mdhd", 0, 0, [u32(0), u32(0), u32(ts), u32(N * 1000), u16(0x55c4), u16(0)]),
+        full("hdlr", 0, 0, [u32(0), str("vide"), zeros(12), str("VideoHandler"), [0]]),
+        minf
+      ]);
+      var tkhd = full("tkhd", 0, 3, [u32(0), u32(0), u32(1), u32(0), u32(mdur), zeros(8), u16(0), u16(0), u16(0), u16(0), M, u32(w * 65536), u32(h * 65536)]);
+      return box("moov", [
+        full("mvhd", 0, 0, [u32(0), u32(0), u32(1000), u32(mdur), u32(0x10000), u16(0x100), zeros(10), M, zeros(24), u32(2)]),
+        box("trak", [tkhd, mdia])
+      ]);
+    }
+    var headLen = ftyp.length + moov(new Array(N).fill(0)).length + 8, offs = [], o = headLen;
+    for (i = 0; i < N; i++) { offs.push(o); o += sizes[i]; }
+    var mv = moov(offs), out = new Uint8Array(headLen);
+    out.set(ftyp, 0); out.set(mv, ftyp.length);
+    out.set(u32(8 + total), ftyp.length + mv.length); out.set(str("mdat"), ftyp.length + mv.length + 4);
+    return out;
+  }
+  // Falls der Browser die Bilder mit Startcodes liefert (Annex B) statt im MP4-Format: umwandeln
+  function annexB(b) {   // NAL-Einheiten, oder null, wenn es kein Annex-B-Strom ist
+    if (!(b.length > 4 && b[0] === 0 && b[1] === 0 && (b[2] === 1 || (b[2] === 0 && b[3] === 1)))) return null;
+    var out = [], i = 0, start = -1;
+    while (i + 2 < b.length) {
+      if (b[i] === 0 && b[i + 1] === 0 && b[i + 2] === 1) {
+        if (start >= 0) out.push(b.subarray(start, b[i - 1] === 0 && i - 1 > start ? i - 1 : i));
+        i += 3; start = i;
+      } else i++;
+    }
+    if (start >= 0 && start < b.length) out.push(b.subarray(start));
+    return out;
+  }
+  function avcCFrom(sps, pps) {
+    var a = new Uint8Array(11 + sps.length + pps.length);
+    a.set([1, sps[1], sps[2], sps[3], 0xff, 0xe1, sps.length >> 8, sps.length & 255], 0);
+    a.set(sps, 8);
+    a.set([1, pps.length >> 8, pps.length & 255], 8 + sps.length);
+    a.set(pps, 11 + sps.length);
+    return a;
+  }
+  function recYield() { return new Promise(function (r) { setTimeout(r, 0); }); }
+  async function recRender(m) {
+    if (rr || rec || recBusy || !recRenderCfg || !m || !m.tbl || m.mem) return;
+    var job = rr = { id: m.id, k: 0, n: 0, t0: Date.now(), stop: false, err: null }, enc = null, wake = null, q = Promise.resolve(), qerr = null;
+    recMsg("");
+    recRenderUI();
+    try {
+      try { if (navigator.wakeLock) wake = await navigator.wakeLock.request("screen"); } catch (e) {}
+      try {
+        if (document.fonts && document.fonts.load) {
+          await recWait(Promise.all([document.fonts.load("700 28px 'Barlow Condensed'"), document.fonts.load("600 12px Barlow"), document.fonts.load("400 12px Barlow")]), 1500);
+        }
+      } catch (e) {}
+      var rows = recParse(await (await recTable(m)).text());
+      if (rows.length < 2) throw new Error("In der Tabelle stehen zu wenige Messwerte.");
+      var N = Math.max(2, Math.round(rows[rows.length - 1].t * RR_FPS) + 1), FD = 1e6 / RR_FPS;
+      job.n = N;
+      var cv = document.createElement("canvas");
+      cv.width = REC_W; cv.height = REC_H;
+      var cx = cv.getContext("2d");
+      var st = { rows: rows, i: 0, hist: {}, ht: {}, start: m.start };
+      rrHist(st, rows[0]);
+      var sizes = [], keys = [], group = [], gbytes = 0, seq = 0, total = 0, desc = null, sps = null, pps = null;
+      var flushGroup = function () {
+        if (!group.length) return;
+        var blob = new Blob(group, { type: "video/mp4" }), s = ++seq;
+        group = []; gbytes = 0;
+        q = q.then(function () {
+          if (qerr) return;
+          return recTx("chunks", "readwrite", function (t) { t.objectStore("chunks").put({ k: recRKey(m.id, s), blob: blob }); });
+        }).catch(function (e) { qerr = qerr || e || new Error("Speicher"); });
+      };
+      enc = new VideoEncoder({
+        output: function (chunk, md) {
+          if (!desc && md && md.decoderConfig && md.decoderConfig.description) {
+            var d = md.decoderConfig.description;
+            desc = d instanceof ArrayBuffer ? new Uint8Array(d.slice(0)) : new Uint8Array(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength));
+          }
+          var b = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(b);
+          var nals = desc ? null : annexB(b);
+          if (nals) {   // Längenpräfix statt Startcode; Parametersätze gehören in den Dateikopf
+            var parts = [], len = 0;
+            nals.forEach(function (n) {
+              var ty = n[0] & 31;
+              if (ty === 7) { if (!sps) sps = n.slice(); }
+              else if (ty === 8) { if (!pps) pps = n.slice(); }
+              else if (ty !== 9) { parts.push(n); len += 4 + n.length; }
+            });
+            b = new Uint8Array(len);
+            var o = 0;
+            parts.forEach(function (n) { b.set([n.length >>> 24 & 255, n.length >>> 16 & 255, n.length >>> 8 & 255, n.length & 255], o); b.set(n, o + 4); o += 4 + n.length; });
+          }
+          sizes.push(b.length);
+          if (chunk.type === "key") keys.push(sizes.length);
+          group.push(b); gbytes += b.length; total += b.length;
+          if (gbytes >= RR_GROUP) flushGroup();
+        },
+        error: function (e) { job.err = job.err || e || new Error("Kodierfehler"); }
+      });
+      enc.configure(recRenderCfg);
+      for (var k = 0; k < N; k++) {
+        if (job.stop) throw "stop";
+        if (job.err) throw job.err;
+        if (qerr) throw qerr;
+        recDraw(cx, rrFrame(st, k / RR_FPS));
+        var vf = new VideoFrame(cv, { timestamp: Math.round(k * FD), duration: Math.round(FD) });
+        try { enc.encode(vf, { keyFrame: k % (RR_FPS * RR_KEY_S) === 0 }); } finally { vf.close(); }
+        job.k = k + 1;
+        if (k % 4 === 3 || enc.encodeQueueSize > RR_QUEUE) {
+          await recYield();   // Anzeige aktualisieren, Bedienung möglich lassen
+          while (enc.encodeQueueSize > RR_QUEUE && !job.err && !job.stop) await new Promise(function (r) { setTimeout(r, 4); });
+        }
+        if (k % 25 === 0) recRenderUI();
+      }
+      await enc.flush();
+      enc.close(); enc = null;
+      if (job.stop) throw "stop";
+      flushGroup();
+      await q;
+      if (qerr) throw qerr;
+      if (!desc && sps && pps) desc = avcCFrom(sps, pps);
+      if (!desc || !sizes.length || !keys.length) throw new Error("Der Videochip hat keine Bilder geliefert.");
+      var head = mp4Head(desc, sizes, keys, RR_FPS, REC_W, REC_H);
+      if (job.stop) throw "stop";
+      var nm = recStoredMeta(m);
+      nm.video = true; nm.rendered = true; nm.mime = "video/mp4"; nm.size = head.length + total; nm.vfps = RR_FPS;
+      await recTx(["recs", "chunks"], "readwrite", function (t) {
+        t.objectStore("chunks").delete(recVRange(m.id));   // ruckeliges Video aus der Fahrt ersetzen
+        t.objectStore("chunks").put({ k: recRKey(m.id, 0), blob: new Blob([head], { type: "video/mp4" }) });
+        t.objectStore("recs").put(nm);
+      });
+      rr = null;
+      if (wake) { try { wake.release(); } catch (e) {} }
+      recMsg("Video erstellt (" + fmtDur(m.end - m.start) + " · " + fmtMB(nm.size) + ", 25 Bilder pro Sekunde).");
+      recListRender(m.id);
+      recUI();
+      return;
+    } catch (e) {
+      try { if (enc && enc.state !== "closed") enc.close(); } catch (x) {}
+      await q.catch(function () {});
+      recTx("chunks", "readwrite", function (t) { t.objectStore("chunks").delete(recRRange(m.id)); }).catch(function () {});
+      if (e !== "stop") {
+        recMsg((document.hidden || job.hidden ? "Das Erstellen wurde unterbrochen, weil die App nicht im Vordergrund war. " : "Das Video konnte nicht erstellt werden (" + (e && e.message || e) + "). ") +
+          "Versuche es noch einmal und lass die App dabei geöffnet und den Bildschirm an.");
+      }
+    }
+    rr = null;
+    if (wake) { try { wake.release(); } catch (e) {} }
+    recRenderUI();
+    recUI();
+  }
+  function recRenderUI() {
+    var els = document.querySelectorAll("#recList .ri-render");
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], id = el.closest(".rec-item").getAttribute("data-id"), mine = !!rr && rr.id === id;
+      var b = el.querySelector('[data-act="render"]'), pg = el.querySelector(".ri-prog");
+      b.hidden = mine;
+      b.disabled = !!rr || !!rec || recBusy;
+      el.querySelector(".ri-rnote").hidden = mine;
+      pg.hidden = !mine;
+      if (mine) {
+        var pct = rr.n ? Math.min(100, Math.floor(rr.k / rr.n * 100)) : 0, left = "";
+        if (rr.k > 50 && rr.k < rr.n) {
+          var s = (Date.now() - rr.t0) / rr.k * (rr.n - rr.k) / 1000;
+          left = s < 20 ? " · gleich fertig" : " · noch etwa " + Math.ceil(s / 60) + " Min.";
+        }
+        pg.querySelector("i").style.width = pct + "%";
+        setText(pg.querySelector(".ri-ptxt"), (rr.n ? "Video wird erstellt … " + pct + " %" : "Video wird vorbereitet …") + left);
+      }
+    }
+  }
+  document.addEventListener("visibilitychange", function () { if (rr && document.hidden) rr.hidden = true; });
 
   // ---- Bedienung ----
   function recMsg(s) { var m = $("recMsg"); m.textContent = s || ""; m.hidden = !s; }
@@ -2568,11 +2880,16 @@ input[type=range]:disabled { opacity: 0.6; }
     setText(info, on ? "Aufnahme " + fmtDur(Date.now() - rec.meta.start) + " · " + recSizeText(rec.meta) : "");
     if (!vsup) vb.checked = false;
     vb.disabled = !vsup || on || recBusy;
-    setText($("recVideoNote"), vsup ? "Die Tabelle mit allen Messwerten wird immer aufgenommen." :
+    setText($("recVideoLbl"), recRenderCfg ? "Video schon während der Fahrt aufnehmen" : "Video mitaufnehmen");
+    setText($("recVideoNote"), recRenderCfg ?
+      (vb.checked ? "Belastet das Handy und ruckelt. Besser: aus lassen und nach der Fahrt „Video erstellen“." :
+        "Aufgenommen werden alle Messwerte (5-mal pro Sekunde). Das flüssige Video erstellst du nach der Fahrt mit „Video erstellen“.") :
+      vsup ? "Die Tabelle mit allen Messwerten wird immer aufgenommen." :
       "Video ist in diesem Browser nicht möglich. Es wird nur die Tabelle mit allen Messwerten aufgenommen.");
     $("recPrevBox").hidden = !(on && rec.meta.video);
     var nb = document.querySelector('nav.tabs button[data-view="live"]');
     if (nb) nb.classList.toggle("rec", on);
+    recRenderUI();
   }
   function recName(m, ext) {
     if (m.demo) return "Beispiel-Fahrt.mp4";
@@ -2611,6 +2928,12 @@ input[type=range]:disabled { opacity: 0.6; }
           '<button type="button" class="ri-trash" data-act="del" aria-label="Fahrt vom ' + fmtDate(t) + ' löschen" title="Löschen">' + ICON_TRASH + "</button></div>" +
           '<div class="ri-confirm" hidden><span>Diese Fahrt wirklich löschen?</span><div class="row"><button type="button" data-act="no">Abbrechen</button>' +
           '<button type="button" class="danger" data-act="yes">Löschen</button></div></div>' +
+          (recRenderCfg && hasT && !m.rendered && !m.mem && m.rows > 1 ?
+            '<div class="ri-render"><button type="button" data-act="render">' + (hasV ? "Flüssiges Video erstellen" : "Video erstellen") + "</button>" +
+            '<small class="ri-rnote">' + (hasV ? "Ersetzt das Video aus der Fahrt durch ein flüssiges mit 25 Bildern pro Sekunde." :
+              "Macht aus den Messwerten ein flüssiges Video mit 25 Bildern pro Sekunde. Dauert ein paar Minuten, lass die App so lange offen.") + "</small>" +
+            '<div class="ri-prog" hidden><div class="ri-bar"><i></i></div><div class="row"><span class="ri-ptxt"></span>' +
+            '<button type="button" data-act="rstop">Abbrechen</button></div></div></div>' : "") +
           '<div class="ri-body" hidden>' +
           (hasV ? '<video controls playsinline preload="metadata"></video>' +
             '<div class="row"><button type="button" data-act="dl">Video herunterladen</button><button type="button" data-act="share" hidden>Video teilen …</button></div>' : "") +
@@ -2628,6 +2951,7 @@ input[type=range]:disabled { opacity: 0.6; }
           if (e && e.quota && all.length) st.textContent = "Belegt: " + fmtMB(total) + " · frei: etwa " + fmtMB(Math.max(0, e.quota - e.usage)) + ".";
         }).catch(function () {});
       }
+      recRenderUI();
       if (openId && recMetas[openId]) recOpenItem(recMetas[openId]);
     });
   }
@@ -2715,6 +3039,7 @@ input[type=range]:disabled { opacity: 0.6; }
     recOpen = null;
   }
   function recDelete(id) {
+    if (rr && rr.id === id) rr.stop = true;
     if (recOpen && recOpen.id === id) recClose();
     recMemList = recMemList.filter(function (m) { return m.id !== id; });
     return recTx(["recs", "chunks"], "readwrite", function (t) {
@@ -2723,9 +3048,19 @@ input[type=range]:disabled { opacity: 0.6; }
     }).catch(function () {}).then(function () { recListRender(); });
   }
   $("recBtn").addEventListener("click", function () { if (rec) recStop(); else recStart(); });
-  try { $("recVideo").checked = localStorage.getItem(REC_VIDEO_KEY) !== "0"; } catch (e) {}
+  // Kann der Browser das Video nach der Fahrt erstellen, ist Video während der Fahrt nur noch ein Zusatz (aus);
+  // sonst wird es wie früher während der Fahrt aufgenommen (an). Beides wird getrennt gemerkt.
+  var REC_LIVE_KEY = "motorsound.recLive";
+  function recVideoKey() { return recRenderCfg ? REC_LIVE_KEY : REC_VIDEO_KEY; }
+  function recVideoLoad() {
+    var v = null;
+    try { v = localStorage.getItem(recVideoKey()); } catch (e) {}
+    $("recVideo").checked = recRenderCfg ? v === "1" : v !== "0";
+  }
+  recVideoLoad();
   $("recVideo").addEventListener("change", function () {
-    try { localStorage.setItem(REC_VIDEO_KEY, this.checked ? "1" : "0"); } catch (e) {}
+    try { localStorage.setItem(recVideoKey(), this.checked ? "1" : "0"); } catch (e) {}
+    recUI();
   });
   function recListClick(e) {
     var b = e.target.closest ? e.target.closest("button[data-act]") : null;
@@ -2751,6 +3086,10 @@ input[type=range]:disabled { opacity: 0.6; }
         if (d) d.hidden = false;   // Ersatzweg wieder anbieten
         recMsg("Teilen hat nicht geklappt. Versuche „Herunterladen“.");
       });
+    } else if (act === "render") {
+      recRender(m);
+    } else if (act === "rstop") {
+      if (rr && rr.id === id) { rr.stop = true; b.disabled = true; }
     } else if (act === "del" || act === "no") {   // Rückfrage zeigen oder wieder schließen
       var cf = li.querySelector(".ri-confirm");
       cf.hidden = act === "no";
@@ -2780,6 +3119,7 @@ input[type=range]:disabled { opacity: 0.6; }
   $("recAllYes").addEventListener("click", function () {
     var ids = Object.keys(recMetas).filter(function (id) { return id !== "demo"; });
     this.disabled = true;
+    if (rr) rr.stop = true;
     recClose();
     recMemList = [];
     recTx(["recs", "chunks"], "readwrite", function (t) {
@@ -2798,7 +3138,11 @@ input[type=range]:disabled { opacity: 0.6; }
   $("recDemo").addEventListener("click", recListClick);
   recUI();
   recMoreUI();
-  recRecover().then(function () { recListRender(); });
+  Promise.all([recRecover(), recWait(recRenderCheck(), 3000).then(function (cfg) {
+    recRenderCfg = cfg || null;   // keine Antwort in 3 s: wie „geht nicht“
+    if (!rec) recVideoLoad();
+    recUI();
+  })]).then(function () { recListRender(); });
 
   dashBuild();
 

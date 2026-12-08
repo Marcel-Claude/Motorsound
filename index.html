@@ -270,6 +270,25 @@ input[type=range]:disabled { opacity: 0.6; }
 #engineNote:empty { display: none; }
 #updBar { width: 100%; margin: 0 0 12px; }
 .ver { color: var(--muted); font-size: 12px; margin-top: 10px; }
+/* OBD: alle Werte des Autos */
+.allv { margin-top: 22px; }
+.allv-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.allv-head h3 { margin: 0; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-size: 22px; }
+.allv-head button { flex: 0 0 auto; padding: 0 18px; }
+.allv-note { color: var(--muted); font-size: 14px; margin: 8px 0; }
+.allv-note:empty { display: none; }
+.avg { background: var(--panel); border-radius: 14px; padding: 8px 14px 8px; margin-top: 12px; }
+.avg h4 { margin: 4px 0 2px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.av { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--track); }
+.av[hidden], #avProg[hidden], #avBody[hidden] { display: none; }
+.av-n { font-size: 15px; min-width: 0; }
+.av-n small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+.av-v { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; max-width: 62%; }
+.av-v.dim { color: var(--muted); font-weight: 400; }
+.avg > button { width: 100%; margin: 4px 0; }
+.avg .ri-prog { margin: 6px 0; }
+#avFound summary { cursor: pointer; padding: 10px 0 6px; font-weight: 600; }
+.allv-share { margin-top: 14px; }
 </style>
 </head>
 <body>
@@ -346,7 +365,7 @@ input[type=range]:disabled { opacity: 0.6; }
     </div>
     <div id="dashGrid" class="dash-grid"></div>
     <p id="dashEmpty" class="hint" hidden>Keine Anzeigen ausgewählt. Tippe auf „Anpassen“ und wähle aus, was du sehen möchtest.</p>
-    <p class="hint">Die Werte kommen vom OBD-Adapter. Was dein Auto nicht liefert, steht als „n. v.“ da. Der Verbrauch wird aus der Luftmasse geschätzt, wenn das Auto ihn nicht direkt meldet (für Benziner). Der Tankinhalt wird wie im Auto über drei Minuten geglättet, weil der Sprit beim Fahren schwappt. Auswahl und Reihenfolge bleiben gespeichert.</p>
+    <p class="hint">Die Werte kommen vom OBD-Adapter. Was dein Auto nicht liefert, steht als „n. v.“ da. Der Verbrauch wird aus der Luftmasse geschätzt, wenn das Auto ihn nicht direkt meldet (für Benziner). Der Tankinhalt wird wie im Auto über drei Minuten geglättet, weil der Sprit beim Fahren schwappt. Den Gang berechnet die App aus Tempo und Drehzahl, „–“ heißt Stand, Kupplung getreten oder Leerlauf. Alle weiteren Werte deines Autos findest du im Tab „OBD“. Auswahl und Reihenfolge bleiben gespeichert.</p>
     <div class="rec-sec">
       <h3 class="dl-h">Aufgenommene Fahrten</h3>
       <figure id="recPrevBox" class="rec-prev-box" hidden>
@@ -383,6 +402,23 @@ input[type=range]:disabled { opacity: 0.6; }
       <div class="readout"><span>Motor <b id="obdRpm">–</b></span><span>Tempo <b id="obdSpeed">–</b></span><span>Pedal <b id="obdGas">–</b></span></div>
       <div class="readout"><span id="obdStatus">Nicht verbunden</span><span><b id="obdRate">–</b></span></div>
       <div class="readout"><span>Letzte Antwort <b id="obdRaw">–</b></span></div>
+    </div>
+    <div class="allv">
+      <div class="allv-head"><h3>Alle Werte deines Autos</h3><button id="avBtn" type="button" aria-expanded="false" aria-controls="avBody">Anzeigen</button></div>
+      <div id="avBody" hidden>
+        <p class="allv-note" id="avInfo"></p>
+        <div id="avList"></div>
+        <div class="avg">
+          <h4>Suchlauf: weitere Ford-Werte</h4>
+          <p class="allv-note">Fragt im Motorsteuergerät und im Bordnetz-Steuergerät gut 3.000 Speicherplätze ab, um weitere Werte wie den Ölstand zu finden. Dauert einige Minuten, am besten im Stand bei laufendem Motor. Es wird nur gelesen, nichts verändert.</p>
+          <button id="avScan" type="button">Suchlauf starten</button>
+          <div class="ri-prog" id="avProg" hidden><div class="ri-bar"><i></i></div><div class="row"><span class="ri-ptxt"></span><button id="avScanStop" type="button">Abbrechen</button></div></div>
+          <p class="allv-note" id="avScanInfo"></p>
+          <details id="avFound" hidden><summary>Gefundene Werte (<span>0</span>)</summary><div class="av-found"></div></details>
+        </div>
+        <div class="row allv-share"><button id="avShare" type="button">Liste teilen …</button></div>
+        <p class="allv-note">Mit „Liste teilen“ kannst du mir alle Werte schicken, dann kann ich unbekannte Werte zuordnen.</p>
+      </div>
     </div>
     <p class="hint">Der Adapter muss Bluetooth LE (BLE) können. Auf dem iPhone öffnest du die Seite dazu in Bluefy, in Safari gibt es kein Web Bluetooth. Wenn verbunden, steuern Drehzahl und Gaspedal des Autos den Sound. Die Slider auf „Fahren“ sind dann gesperrt. Geht der Motor aus, verstummt der Sound komplett und kommt beim nächsten Motorstart wieder.</p>
     <p class="hint">Die App merkt sich den zuletzt verbundenen Adapter. Beim nächsten Öffnen verbindet sie sich von selbst, sobald er in Reichweite ist. Reißt die Verbindung ab (z. B. Zündung aus und wieder an), verbindet sie sich ebenfalls neu. Den Sound startest du dann mit einem Tippen irgendwo. Mit „Adapter vergessen“ wählst du einen anderen.</p>
@@ -451,7 +487,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-07-3";
+  var APP_VERSION = "2026-12-08-1";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -1118,6 +1154,7 @@ input[type=range]:disabled { opacity: 0.6; }
     }
     prevLoad = target.load;
     if (curView === "live" && now >= dashNext) { dashNext = now + 250; dashRender(now); }
+    if (curView === "obd" && obdx.open && now >= avNext) { avNext = now + 500; avRender(); }
     updateSamples(dt);
     updateUI();
   }
@@ -1260,7 +1297,13 @@ input[type=range]:disabled { opacity: 0.6; }
         } else {
           // Dazwischen ein Wert für Tempo und Live-Daten, der gerade fällig ist
           var dk = dashPick(performance.now());
-          if (dk) await dashPoll(dk);
+          // Liste „Alle Werte“ offen oder Suchlauf: freien Platz dafür nutzen (Suchlauf fast jeden)
+          if (obdxWant() && (obdxScanning() ? !(dk && n % 6 === 5) : n % 4 === 1 || !dk)) {
+            try { await obdExtra(); } catch (e) {
+              if ((e && e.name === "NetworkError") || !(obd.dev && obd.dev.gatt && obd.dev.gatt.connected)) throw e;
+              obdx.err = String(e && e.message || e);   // Fehler in der Liste: Verbindung nicht abbrechen
+            }
+          } else if (dk) await dashPoll(dk);
         }
         n++;
       } catch (e) { break; }
@@ -1445,6 +1488,7 @@ input[type=range]:disabled { opacity: 0.6; }
     obdShowInfo();
     obdArmAudio();
     obdWakeLock();
+    obdxReset();
     obdLoop(obd.gen);
   }
 
@@ -1659,6 +1703,7 @@ input[type=range]:disabled { opacity: 0.6; }
     fuel:     { pid: "2F", n: 1, every: 5000,  f: pct },   // wird geglättet, siehe fuelSmooth
     runtime:  { pid: "1F", n: 2, every: 5000,  f: function (a) { return a[0] * 256 + a[1]; } },
     odo:      { pid: "A6", n: 4, every: 30000, f: function (a) { return (((a[0] * 256 + a[1]) * 256 + a[2]) * 256 + a[3]) / 10; } },
+    gearEcu:  { pid: "A4", n: 4, every: 500,  f: function (a) { return a[1] >> 4; } },   // Gang, falls das Auto ihn meldet
     volt:     { at: "ATRV", every: 2000 }      // Spannung misst der Adapter selbst, geht bei jedem Auto
   };
   // last = -1e12: noch nie abgefragt, also sofort fällig (auch langsame Werte wie Tank oder Kilometerstand)
@@ -1671,6 +1716,7 @@ input[type=range]:disabled { opacity: 0.6; }
   var DASH = [
     { id: "speed", type: "gauge", label: "Geschwindigkeit", unit: "km/h", min: 0, max: 240, src: "speed" },
     { id: "rpm", type: "gauge", label: "Drehzahl", unit: "U/min", min: 0, max: 7000, red: 6000, src: "rpm" },
+    { id: "gear", type: "num", label: "Gang", unit: "", src: "gear" },
     { id: "load", type: "gauge", label: "Motorlast", unit: "%", min: 0, max: 100, src: "load" },
     { id: "throttle", type: "gauge", label: "Drosselklappe", unit: "%", min: 0, max: 100, src: "throttle" },
     { id: "coolant", type: "graph", label: "Kühlmittel", unit: "°C", warn: 110, src: "coolant" },
@@ -1693,9 +1739,9 @@ input[type=range]:disabled { opacity: 0.6; }
     { id: "iat", type: "graph", label: "Ansaugluft", unit: "°C", src: "iat" },
     { id: "runtime", type: "num", label: "Motorlaufzeit", unit: "", fmt: "time", src: "runtime" }
   ];
-  var DASH_DEFAULT = ["speed", "rpm", "load", "throttle", "coolant", "volt", "fuel", "odo", "kraftstoff", "luft", "ambient", "map"];
+  var DASH_DEFAULT = ["speed", "rpm", "gear", "load", "throttle", "coolant", "volt", "fuel", "odo", "kraftstoff", "luft", "ambient", "map"];
   // Abgeleitete Werte und die Rohwerte, aus denen sie entstehen
-  var SRC_DEPS = { rpm: [], pedal: [], lph: ["fuelRate", "maf"], l100: ["fuelRate", "maf", "speed"], boost: ["map", "baro"] };
+  var SRC_DEPS = { rpm: [], gear: ["speed", "gearEcu"], pedal: [], lph: ["fuelRate", "maf"], l100: ["fuelRate", "maf", "speed"], boost: ["map", "baro"] };
   var EST_L_PER_GS = 3600 / (14.7 * 745);   // Benzin: Luftmasse in g/s -> Liter pro Stunde (Schätzung)
 
   // Auswahl laden: angezeigte Anzeigen in der Reihenfolge wie auf dem Dashboard;
@@ -1714,6 +1760,13 @@ input[type=range]:disabled { opacity: 0.6; }
     if (Array.isArray(dsv)) dashSel = dashClean(dsv);
   } catch (e) {}
   function dashSave() { try { localStorage.setItem(DASH_KEY, JSON.stringify(dashSel)); } catch (e) {} }
+  // Neu: Gang-Kachel einmal in eine schon gespeicherte Auswahl aufnehmen (hinter die Drehzahl)
+  try {
+    if (!localStorage.getItem("motorsound.dashGear")) {
+      if (dashSel.indexOf("gear") < 0) { var gpos = dashSel.indexOf("rpm"); dashSel.splice(gpos < 0 ? dashSel.length : gpos + 1, 0, "gear"); dashSave(); }
+      localStorage.setItem("motorsound.dashGear", "1");
+    }
+  } catch (e) {}
 
   var dashNeed = { speed: 1 }, dashTiles = [], dashNext = 0, dashGraphNext = 0;
   function dashNeeded() {
@@ -1779,7 +1832,7 @@ input[type=range]:disabled { opacity: 0.6; }
     if (typeof v !== "number" || !isFinite(v)) return;
     if (k === "fuel") { sig.fuelRaw = { v: v, t: performance.now() }; v = fuelSmooth(v); }
     sig[k] = { v: v, t: performance.now() };
-    if (k === "speed") obd.speed = Math.round(v);
+    if (k === "speed") { obd.speed = Math.round(v); gearUpdate(v); }
     if (HIST_KEYS[k]) {
       var h = sigHist[k] || (sigHist[k] = []), wall = Date.now();
       if (h.length && wall - h[h.length - 1][0] < 2000) h[h.length - 1] = [wall, v];
@@ -1803,6 +1856,629 @@ input[type=range]:disabled { opacity: 0.6; }
     return found;
   }
 
+  // ---- Gang: aus Tempo und Drehzahl berechnet ----
+  // Startwerte: km/h je 1000 U/min im 1.–6. Gang (Fiesta 1.0 EcoBoost, Schaltgetriebe). Beim Fahren lernt
+  // die App nach, wie dein Auto genau übersetzt ist, und merkt sich das. Passt das Verhältnis zu keinem Gang
+  // (Kupplung getreten, Leerlauf, Schalten), steht „–“ da. Meldet das Auto den Gang selbst (PID A4), gilt der.
+  var GEAR_SEED = [7.7, 14.0, 21.1, 27.8, 34.9, 41.6], GEAR_KEY = "motorsound.gears";
+  var gear = { c: GEAR_SEED.slice(), cand: -1, n: 0, cur: null, t: 0, saveAt: 0 };
+  try {
+    var gsv = JSON.parse(localStorage.getItem(GEAR_KEY));
+    if (Array.isArray(gsv) && gsv.length === GEAR_SEED.length && gsv.every(function (x, i) { return typeof x === "number" && Math.abs(x / GEAR_SEED[i] - 1) <= 0.15; })) gear.c = gsv;
+  } catch (e) {}
+  function gearUpdate(v) {
+    var now = performance.now();
+    if (!obd.active || obd.miss >= 2 || now - obd.lastT > 400) return;   // Drehzahl nicht frisch: nichts ändern
+    gear.t = now;
+    if (v < 4 || obd.rpm < 650) { gear.cur = v < 4 ? null : gear.cur; gear.cand = -1; gear.n = 0; return; }
+    var r = v / obd.rpm * 1000, best = -1, bd = 1;
+    for (var i = 0; i < gear.c.length; i++) {
+      var d = Math.abs(r / gear.c[i] - 1);
+      if (d < bd) { bd = d; best = i; }
+    }
+    var cand = bd <= 0.07 ? best : -1;
+    if (cand === gear.cand) gear.n++; else { gear.cand = cand; gear.n = 1; }
+    if (gear.n >= 2) gear.cur = cand >= 0 ? cand + 1 : null;
+    // Nachlernen, nur wenn der Gang eindeutig und eine Weile stabil ist
+    if (cand >= 0 && gear.n >= 3 && bd < 0.05 && v >= 12) {
+      var c = gear.c[cand] + (r - gear.c[cand]) * 0.05, s = GEAR_SEED[cand];
+      gear.c[cand] = Math.max(s * 0.85, Math.min(s * 1.15, c));
+      if (now >= gear.saveAt) { gear.saveAt = now + 30000; try { localStorage.setItem(GEAR_KEY, JSON.stringify(gear.c.map(function (x) { return +x.toFixed(3); }))); } catch (e) {} }
+    }
+  }
+  function gearVal() {
+    if (!obd.active || obd.miss >= 2) return null;
+    var ge = sigVal("gearEcu");
+    if (typeof ge === "number" && ge > 0) return ge;
+    return performance.now() - gear.t < 3000 ? gear.cur : null;
+  }
+
+  // ---- Alle Werte des Autos (OBD-Bereich) ----
+  // Jeder genormte Wert (SAE J1979, Modus 01), den das Auto beim Verbinden als vorhanden meldet, dazu
+  // Gang, Fehlerspeicher und Ford-eigene Werte (Modus 22). Abgefragt wird nur, solange die Liste offen
+  // ist (oder ein Suchlauf läuft), im freien Platz der OBD-Schleife zwischen den Drehzahlabfragen.
+  function u16(a, i) { return a[i] * 256 + a[i + 1]; }
+  function s16(a, i) { var v = u16(a, i); return v > 32767 ? v - 65536 : v; }
+  function u32(a, i) { return ((a[i] * 256 + a[i + 1]) * 256 + a[i + 2]) * 256 + a[i + 3]; }
+  function trimPct(x) { return (x - 128) * 100 / 128; }
+  function hexBytes(a) { return a.map(function (x) { return (x < 16 ? "0" : "") + x.toString(16).toUpperCase(); }).join(" "); }
+  function hex4(d) { return ("000" + d.toString(16).toUpperCase()).slice(-4); }
+  function numDe(v, dec) {
+    dec = dec || 0;
+    var x = +v.toFixed(dec);
+    if (x === 0) x = 0;   // kein „-0“
+    return x.toLocaleString("de-DE", { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: Math.abs(x) >= 10000 });
+  }
+  function vu(v, dec, unit) { return numDe(v, dec) + (unit ? "\u00a0" + unit : ""); }   // geschütztes Leerzeichen: Einheit bricht nicht allein um
+  function avA(a) { return a[0]; }
+  function avU16(a) { return u16(a, 0); }
+  function avTrim(a) { return trimPct(a[0]); }
+  function avRaw(a) { return "Rohdaten " + hexBytes(a); }
+  function avCat(a) { return u16(a, 0) / 10 - 40; }
+  function avTq(a) { return a[0] - 125; }
+  function avTrim2(a) { return vu(trimPct(a[0]), 1, "%") + (a[1] != null && a[1] !== 128 ? " · Bank 3/4: " + vu(trimPct(a[1]), 1, "%") : ""); }
+  // Werte mit „vorhanden“-Bits im ersten Byte (z. B. mehrere Sensoren): nur die vorhandenen zeigen
+  function avBits(a, names, fn) {
+    var out = [];
+    for (var i = 0; i < names.length; i++) if (a[0] & (1 << i)) { var t = fn(i); if (t != null) out.push((names[i] ? names[i] + " " : "") + t); }
+    return out.length ? out.join(" · ") : "–";
+  }
+  function avEgt(a) {
+    return avBits(a, ["1:", "2:", "3:", "4:"], function (i) { return a[1 + 2 * i] != null ? vu(u16(a, 1 + 2 * i) / 10 - 40, 0, "°C") : null; });
+  }
+  function avLsList(x) {
+    var out = [];
+    for (var i = 0; i < 8; i++) if (x & (1 << i)) out.push("B" + (i < 4 ? 1 : 2) + "S" + (i % 4 + 1));
+    return out.length ? out.join(", ") : "keine";
+  }
+  function avLsName(i) {
+    var s = i % 4 + 1, b = i < 4 ? 1 : 2;
+    return "Lambdasonde " + (s === 1 ? "vor Kat" : s === 2 ? "nach Kat" : "Nr. " + s) + (b === 2 ? " (Bank 2)" : "");
+  }
+  var AV_FUELSYS = { 0: "–", 1: "ungeregelt (Motor noch kalt)", 2: "geregelt (Lambdasonde)", 4: "ungeregelt (Volllast oder Schub)", 8: "ungeregelt (Fehler)", 16: "geregelt, Sonde mit Fehler" };
+  var AV_OBDSTD = { 1: "OBD-II (Kalifornien)", 2: "OBD (USA)", 3: "OBD und OBD-II", 4: "OBD-I", 5: "keine OBD-Norm", 6: "EOBD (Europa)", 7: "EOBD und OBD-II", 8: "EOBD und OBD", 9: "EOBD, OBD und OBD-II", 10: "JOBD (Japan)", 11: "JOBD und OBD-II", 12: "JOBD und EOBD", 13: "JOBD, EOBD und OBD-II", 21: "WWH-OBD", 33: "EOBD (Euro 6)" };
+  var AV_FUELTYPE = { 1: "Benzin", 2: "Methanol", 3: "Ethanol", 4: "Diesel", 5: "Autogas (LPG)", 6: "Erdgas (CNG)", 7: "Propan", 8: "Elektro", 9: "Benzin/Gas", 10: "Methanol/Gas", 11: "Ethanol/Gas", 12: "Autogas/Gas", 13: "Erdgas/Gas", 14: "Propan/Gas", 15: "Elektro/Gas", 16: "Benzin/Elektro", 17: "Hybrid Benzin", 18: "Hybrid Ethanol", 19: "Hybrid Diesel", 20: "Hybrid Elektro", 21: "Hybrid gemischt", 22: "Hybrid mit Rückgewinnung", 23: "Diesel/Gas" };
+  function avEnum(map) { return function (a) { return map[a[0]] || "Code " + a[0]; }; }
+
+  var AV_GROUPS = [["motor", "Motor"], ["temp", "Temperaturen"], ["luft", "Luft und Turbo"], ["kraftstoff", "Kraftstoff"],
+    ["gemisch", "Gemisch und Lambdasonden"], ["abgas", "Abgas und Katalysator"], ["diag", "Diagnose und Zähler"], ["info", "Fahrzeug-Infos"]];
+  // PID, Name, Gruppe, Datenbytes (0 = so viele wie kommen), Umrechnung, Einheit, Nachkommastellen, nur einmal lesen
+  var AV_PIDS = {};
+  [
+    ["01", "Motorkontrollleuchte", "diag", 4, function (a) { return (a[0] & 128 ? "an" : "aus") + " · " + (a[0] & 127) + " Fehler gemeldet"; }],
+    ["03", "Gemischregelung", "gemisch", 2, function (a) { return AV_FUELSYS[a[0]] || "Code " + a[0]; }],
+    ["04", "Motorlast", "motor", 1, pct, "%"],
+    ["05", "Kühlmittel", "temp", 1, tempC, "°C"],
+    ["06", "Gemischkorrektur kurzfristig", "gemisch", 1, avTrim, "%", 1],
+    ["07", "Gemischkorrektur langfristig", "gemisch", 1, avTrim, "%", 1],
+    ["08", "Gemischkorrektur kurzfristig (Bank 2)", "gemisch", 1, avTrim, "%", 1],
+    ["09", "Gemischkorrektur langfristig (Bank 2)", "gemisch", 1, avTrim, "%", 1],
+    ["0A", "Kraftstoffdruck", "kraftstoff", 1, function (a) { return a[0] * 3; }, "kPa"],
+    ["0B", "Saugrohrdruck", "luft", 1, avA, "kPa"],
+    ["0C", "Drehzahl", "motor", 2, function (a) { return u16(a, 0) / 4; }, "U/min"],
+    ["0D", "Geschwindigkeit", "motor", 1, avA, "km/h"],
+    ["0E", "Zündzeitpunkt", "motor", 1, function (a) { return a[0] / 2 - 64; }, "° vor OT", 1],
+    ["0F", "Ansaugluft", "temp", 1, tempC, "°C"],
+    ["10", "Luftmasse", "luft", 2, function (a) { return u16(a, 0) / 100; }, "g/s", 2],
+    ["11", "Drosselklappe", "motor", 1, pct, "%"],
+    ["12", "Sekundärluft", "abgas", 1, avEnum({ 1: "vor Kat", 2: "nach Kat", 4: "Außenluft/aus", 8: "Pumpe an (Prüfung)" })],
+    ["13", "Lambdasonden vorhanden", "info", 1, function (a) { return avLsList(a[0]); }, "", 0, true],
+    ["1C", "OBD-Norm", "info", 1, avEnum(AV_OBDSTD), "", 0, true],
+    ["1D", "Lambdasonden vorhanden (4 Bänke)", "info", 1, function (a) { return avLsList(a[0]); }, "", 0, true],
+    ["1E", "Nebenantrieb", "info", 1, function (a) { return a[0] & 1 ? "an" : "aus"; }],
+    ["1F", "Motorlaufzeit seit Start", "motor", 2, function (a) { return fmtVal({ fmt: "time" }, u16(a, 0)); }],
+    ["21", "Strecke mit Motorkontrollleuchte an", "diag", 2, avU16, "km"],
+    ["22", "Kraftstoffdruck (Verteiler)", "kraftstoff", 2, function (a) { return u16(a, 0) * 0.079; }, "kPa", 1],
+    ["23", "Kraftstoffdruck (Hochdruck)", "kraftstoff", 2, function (a) { return u16(a, 0) / 10; }, "bar", 1],
+    ["2C", "Abgasrückführung Soll", "abgas", 1, pct, "%"],
+    ["2D", "Abgasrückführung Abweichung", "abgas", 1, avTrim, "%", 1],
+    ["2E", "Tankentlüftung Soll", "kraftstoff", 1, pct, "%"],
+    ["2F", "Tankinhalt (ungeglättet)", "kraftstoff", 1, pct, "%"],
+    ["30", "Warmläufe seit Fehlerlöschen", "diag", 1, avA, ""],
+    ["31", "Strecke seit Fehlerlöschen", "diag", 2, avU16, "km"],
+    ["32", "Tankentlüftung Dampfdruck", "kraftstoff", 2, function (a) { return s16(a, 0) / 4; }, "Pa", 1],
+    ["33", "Luftdruck", "luft", 1, avA, "kPa"],
+    ["3C", "Katalysator vorne", "abgas", 2, avCat, "°C"],
+    ["3D", "Katalysator vorne (Bank 2)", "abgas", 2, avCat, "°C"],
+    ["3E", "Katalysator hinten", "abgas", 2, avCat, "°C"],
+    ["3F", "Katalysator hinten (Bank 2)", "abgas", 2, avCat, "°C"],
+    ["41", "Prüfungen dieser Fahrt", "diag", 4, avRaw],
+    ["42", "Spannung am Steuergerät", "motor", 2, function (a) { return u16(a, 0) / 1000; }, "V", 2],
+    ["43", "Motorlast absolut", "motor", 2, function (a) { return u16(a, 0) * 100 / 255; }, "%"],
+    ["44", "Lambda Soll", "gemisch", 2, function (a) { return u16(a, 0) * 2 / 65536; }, "", 3],
+    ["45", "Drosselklappe relativ", "motor", 1, pct, "%"],
+    ["46", "Außentemperatur", "temp", 1, tempC, "°C"],
+    ["47", "Drosselklappe (Sensor B)", "motor", 1, pct, "%"],
+    ["48", "Drosselklappe (Sensor C)", "motor", 1, pct, "%"],
+    ["49", "Gaspedal (Sensor D)", "motor", 1, pct, "%"],
+    ["4A", "Gaspedal (Sensor E)", "motor", 1, pct, "%"],
+    ["4B", "Gaspedal (Sensor F)", "motor", 1, pct, "%"],
+    ["4C", "Drosselklappe Soll", "motor", 1, pct, "%"],
+    ["4D", "Zeit mit Motorkontrollleuchte an", "diag", 2, avU16, "min"],
+    ["4E", "Zeit seit Fehlerlöschen", "diag", 2, avU16, "min"],
+    ["4F", "Messbereiche (Höchstwerte)", "info", 4, function (a) { return "Lambda " + a[0] + " · " + a[1] + " V · " + a[2] + " mA · " + a[3] * 10 + " kPa"; }, "", 0, true],
+    ["50", "Messbereich Luftmasse", "info", 4, function (a) { return a[0] * 10; }, "g/s", 0, true],
+    ["51", "Kraftstoffart", "info", 1, avEnum(AV_FUELTYPE), "", 0, true],
+    ["52", "Ethanolanteil", "kraftstoff", 1, pct, "%"],
+    ["53", "Tankentlüftung Dampfdruck absolut", "kraftstoff", 2, function (a) { return u16(a, 0) / 200; }, "kPa", 2],
+    ["54", "Tankentlüftung Dampfdruck", "kraftstoff", 2, function (a) { return s16(a, 0); }, "Pa"],
+    ["55", "Nachkat-Korrektur kurzfristig", "gemisch", 2, avTrim2],
+    ["56", "Nachkat-Korrektur langfristig", "gemisch", 2, avTrim2],
+    ["57", "Nachkat-Korrektur kurzfristig (Bank 2)", "gemisch", 2, avTrim2],
+    ["58", "Nachkat-Korrektur langfristig (Bank 2)", "gemisch", 2, avTrim2],
+    ["59", "Kraftstoffdruck (Verteiler, absolut)", "kraftstoff", 2, function (a) { return u16(a, 0) / 10; }, "bar", 1],
+    ["5A", "Gaspedal relativ", "motor", 1, pct, "%"],
+    ["5B", "Hybridbatterie Restlebensdauer", "info", 1, pct, "%"],
+    ["5C", "Öltemperatur", "temp", 1, tempC, "°C"],
+    ["5D", "Einspritzzeitpunkt", "kraftstoff", 2, function (a) { return u16(a, 0) / 128 - 210; }, "°", 2],
+    ["5E", "Verbrauch", "kraftstoff", 2, function (a) { return u16(a, 0) / 20; }, "L/h", 2],
+    ["5F", "Abgasnorm-Anforderung", "info", 1, avRaw, "", 0, true],
+    ["61", "Drehmoment Fahrerwunsch", "motor", 1, avTq, "%"],
+    ["62", "Drehmoment Ist", "motor", 1, avTq, "%"],
+    ["63", "Referenz-Drehmoment", "motor", 2, avU16, "Nm", 0, true],
+    ["64", "Drehmoment-Stützpunkte", "info", 5, function (a) { return a.map(function (x) { return (x - 125) + "\u00a0%"; }).join(" · "); }, "", 0, true],
+    ["65", "Zusatz-Ein- und -Ausgänge", "info", 2, avRaw],
+    ["66", "Luftmassenmesser", "luft", 5, function (a) { return avBits(a, ["A:", "B:"], function (i) { return vu(u16(a, 1 + 2 * i) / 32, 2, "g/s"); }); }],
+    ["67", "Kühlmittel (Sensoren)", "temp", 3, function (a) { return avBits(a, ["1:", "2:"], function (i) { return (a[1 + i] - 40) + "\u00a0°C"; }); }],
+    ["68", "Ansaugluft (Sensoren)", "temp", 0, function (a) { return avBits(a, ["1:", "2:", "3:", "4:", "5:", "6:"], function (i) { return a[1 + i] != null ? (a[1 + i] - 40) + "\u00a0°C" : null; }); }],
+    ["69", "Abgasrückführung (Soll, Ist, Abweichung)", "abgas", 7, avRaw],
+    ["6A", "Ansaugluft-Steuerung (Diesel)", "luft", 5, avRaw],
+    ["6B", "Abgasrückführung Temperatur", "abgas", 5, avRaw],
+    ["6C", "Drosselklappe Soll und Ist", "motor", 5, function (a) { return "Soll " + vu(a[1] * 100 / 255, 0, "%") + " · Ist " + vu(a[2] * 100 / 255, 0, "%"); }],
+    ["6D", "Kraftstoffdruck Soll und Ist", "kraftstoff", 11, function (a) { return "Soll " + vu(u16(a, 1) / 10, 1, "bar") + " · Ist " + vu(u16(a, 3) / 10, 1, "bar"); }],
+    ["6E", "Einspritzdruck-Regelung", "kraftstoff", 9, avRaw],
+    ["6F", "Turbolader Eingangsdruck", "luft", 3, function (a) { return vu(a[1], 0, "kPa"); }],
+    ["70", "Ladedruck Soll und Ist", "luft", 10, function (a) { return "Soll " + vu(u16(a, 1) / 32, 0, "kPa") + " · Ist " + vu(u16(a, 3) / 32, 0, "kPa"); }],
+    ["71", "Turbolader-Geometrie", "luft", 6, avRaw],
+    ["72", "Wastegate Soll und Ist", "luft", 5, function (a) { return "Soll " + vu(a[1] * 100 / 255, 0, "%") + " · Ist " + vu(a[2] * 100 / 255, 0, "%"); }],
+    ["73", "Abgasgegendruck", "abgas", 5, function (a) { return vu(u16(a, 1) / 100, 1, "kPa"); }],
+    ["74", "Turbolader-Drehzahl", "luft", 5, function (a) { return vu(u16(a, 1) * 10, 0, "U/min"); }],
+    ["75", "Turbolader-Temperaturen", "luft", 7, function (a) { return "Verdichter " + (a[1] - 40) + " → " + (a[2] - 40) + " °C · Turbine " + vu(u16(a, 3) / 10 - 40, 0, "°C"); }],
+    ["76", "Turbolader-Temperaturen (B)", "luft", 7, function (a) { return "Verdichter " + (a[1] - 40) + " → " + (a[2] - 40) + " °C · Turbine " + vu(u16(a, 3) / 10 - 40, 0, "°C"); }],
+    ["77", "Ladeluft-Temperatur", "temp", 5, function (a) { return avBits(a, ["", "2:", "B2:", "B2 2:"], function (i) { return (a[1 + i] - 40) + "\u00a0°C"; }); }],
+    ["78", "Abgastemperatur", "abgas", 9, avEgt],
+    ["79", "Abgastemperatur (Bank 2)", "abgas", 9, avEgt],
+    ["7A", "Partikelfilter Differenzdruck", "abgas", 7, avRaw],
+    ["7B", "Partikelfilter Differenzdruck (Bank 2)", "abgas", 7, avRaw],
+    ["7C", "Partikelfilter Temperatur", "abgas", 9, avRaw],
+    ["7F", "Motorlaufzeit gesamt", "diag", 13, function (a) { return u32(a, 1) / 3600; }, "h", 1],
+    ["83", "NOx-Sensor", "abgas", 5, avRaw],
+    ["84", "Saugrohr-Oberflächentemperatur", "temp", 1, tempC, "°C"],
+    ["85", "AdBlue-System", "abgas", 10, avRaw],
+    ["86", "Partikelsensor", "abgas", 5, avRaw],
+    ["87", "Saugrohrdruck (fein)", "luft", 5, function (a) { return vu(u16(a, 1) / 32, 1, "kPa"); }],
+    ["8D", "Drosselklappe (Sensor G)", "motor", 1, pct, "%"],
+    ["8E", "Reibmoment des Motors", "motor", 1, avTq, "%"],
+    ["9A", "Hybrid- und Elektrosystem", "info", 6, avRaw],
+    ["9B", "AdBlue-Sensor", "abgas", 4, avRaw],
+    ["9D", "Kraftstoffmasse", "kraftstoff", 4, function (a) { return u16(a, 0) / 50; }, "g/s", 2],
+    ["9E", "Abgasmassenstrom", "abgas", 2, function (a) { return u16(a, 0) / 5; }, "kg/h", 1],
+    ["A2", "Kraftstoff je Zylinder", "kraftstoff", 2, function (a) { return u16(a, 0) / 32; }, "mg/Hub", 1],
+    ["A4", "Gang (vom Getriebe)", "motor", 4, function (a) { var g = a[1] >> 4; return (g ? g + ". Gang" : "Leerlauf") + " · Übersetzung " + numDe(u16(a, 2) / 1000, 2); }],
+    ["A6", "Kilometerstand", "info", 4, function (a) { return u32(a, 0) / 10; }, "km", 1]
+  ].forEach(function (p) { AV_PIDS[p[0]] = { pid: p[0], name: p[1], g: p[2], n: p[3], f: p[4], u: p[5] || "", dec: p[6] || 0, once: !!p[7] }; });
+  (function () {   // Lambdasonden 1–8: Spannung, Breitband (Spannung), Breitband (Strom)
+    for (var i = 0; i < 8; i++) {
+      var h1 = (0x14 + i).toString(16).toUpperCase(), h2 = (0x24 + i).toString(16).toUpperCase(), h3 = (0x34 + i).toString(16).toUpperCase();
+      AV_PIDS[h1] = { pid: h1, name: avLsName(i), g: "gemisch", n: 2, u: "", dec: 0, f: function (a) { return vu(a[0] / 200, 2, "V") + (a[1] !== 255 ? " · Korrektur " + vu(trimPct(a[1]), 1, "%") : ""); } };
+      AV_PIDS[h2] = { pid: h2, name: avLsName(i) + " (Breitband, Spannung)", g: "gemisch", n: 4, u: "", dec: 0, f: function (a) { return "Lambda " + numDe(u16(a, 0) * 2 / 65536, 3) + " · " + vu(u16(a, 2) * 8 / 65536, 2, "V"); } };
+      AV_PIDS[h3] = { pid: h3, name: avLsName(i) + " (Breitband, Strom)", g: "gemisch", n: 4, u: "", dec: 0, f: function (a) { return "Lambda " + numDe(u16(a, 0) * 2 / 65536, 3) + " · " + vu(u16(a, 2) / 256 - 128, 2, "mA"); } };
+    }
+  })();
+  var AV_SUP_PIDS = { "00": 1, "20": 1, "40": 1, "60": 1, "80": 1, "A0": 1, "C0": 1, "E0": 1, "02": 1 };   // nur „welche gibt es“-Listen
+  function avDef(pid) { return AV_PIDS[pid] || { pid: pid, name: "Wert 01 " + pid, g: "info", n: 0, f: avRaw, u: "", dec: 0 }; }
+
+  // Ford-eigene Werte (Modus 22), wie sie in Ford-Foren für Torque und FORScan genannt werden.
+  // Ob dein Auto sie kennt und ob die Umrechnung stimmt, zeigt erst der Vergleich mit dem Auto.
+  // Modul (CAN-Adresse), Kennung, Name, Umrechnung (null = Rohwert), Einheit, Nachkommastellen
+  function avBE(a) { var x = 0; for (var i = 0; i < Math.min(a.length, 4); i++) x = x * 256 + a[i]; return x; }
+  function avTpms(a) { return (u16(a, 0) + 22) / 3 / 100; }
+  var FORD_MODS = { "7E0": "Motorsteuergerät", "726": "Bordnetz-Steuergerät" };
+  var FORD_DIDS = [
+    ["7E0", "054B", "Ölwechsel-Restlaufzeit", avA, "%", 0],
+    ["7E0", "DD01", "Kilometerstand (Motorsteuergerät)", avBE, "km", 0],
+    ["7E0", "1E12", "Gang (Getriebe)", avA, "", 0],
+    ["7E0", "03EC", "Klopfregelung", null],
+    ["7E0", "03E8", "Oktan-Anpassung", null],
+    ["7E0", "1440", "Ladedruck (Ford)", null],
+    ["7E0", "1310", "Öltemperatur (Ford)", null],
+    ["726", "4028", "Batterie-Ladezustand", avA, "%", 0],
+    ["726", "2813", "Reifendruck vorne links", avTpms, "bar", 2],
+    ["726", "2814", "Reifendruck vorne rechts", avTpms, "bar", 2],
+    ["726", "2815", "Reifendruck hinten rechts", avTpms, "bar", 2],
+    ["726", "2816", "Reifendruck hinten links", avTpms, "bar", 2]
+  ];
+  // Suchlauf: diese Speicherplätze werden der Reihe nach gefragt (nur lesen)
+  var SCAN_RANGES = [["7E0", 0x0300, 0x05FF], ["7E0", 0x1100, 0x16FF], ["7E0", 0x1E00, 0x1EFF], ["7E0", 0xDD00, 0xDDFF],
+    ["726", 0x2800, 0x28FF], ["726", 0x4000, 0x40FF]];
+  var AV_PROTO = { "1": "SAE J1850 PWM", "2": "SAE J1850 VPW", "3": "ISO 9141-2", "4": "ISO 14230-4 KWP", "5": "ISO 14230-4 KWP (schnell)",
+    "6": "CAN 11 Bit, 500 kBit/s", "7": "CAN 29 Bit, 500 kBit/s", "8": "CAN 11 Bit, 250 kBit/s", "9": "CAN 29 Bit, 250 kBit/s", "A": "SAE J1939" };
+  var AV_SCAN_KEY = "motorsound.fordScan";
+
+  var obdx = {
+    open: false, init: false, proto: "", can: false, can11: false, hdr: "7DF", cra: false, tick: 0,
+    vals: {}, order: [], qi: 0, dtc: null, dtcAt: 0, ford: {}, fq: [], fordAt: 0, fordPass: false,
+    scan: null, found: null, foundOpen: false, fi: 0, builtKey: null
+  };
+  try {
+    var fsv = JSON.parse(localStorage.getItem(AV_SCAN_KEY));
+    if (fsv && Array.isArray(fsv.list)) obdx.found = fsv;
+  } catch (e) {}
+  // Nach jedem (Neu-)Verbinden: der Adapter wurde mit ATZ zurückgesetzt. Ein laufender Suchlauf macht weiter.
+  function obdxReset() {
+    obdx.init = false; obdx.hdr = "7DF"; obdx.cra = false; obdx.vals = {}; obdx.qi = 0; obdx.dtc = null; obdx.dtcAt = 0;
+    obdx.ford = {}; obdx.fq = []; obdx.fordAt = 0; obdx.fordPass = false; obdx.builtKey = null;
+  }
+  function obdxScanning() { return !!(obdx.scan && obdx.scan.run); }
+  function obdxWant() { return obd.active && (obdxScanning() || (obdx.open && curView === "obd" && !document.hidden)); }
+
+  // Antwort ohne Leerzeichen: bei mehrteiligen CAN-Antworten Längenangabe und Zeilennummern entfernen
+  function obdClean(r) {
+    r = (r || "").replace(/SEARCHING\.\.\.|BUSINIT\.\.\.(OK)?|STOPPED/g, "");
+    if (/^[0-9A-F]{3}0:/.test(r)) r = r.slice(3);
+    return r.replace(/[0-9A-F]:/g, "");
+  }
+  // Datenbytes nach dem Antwortkopf (z. B. „410C“ oder „62054B“); n = erwartete Anzahl (0 = alle, höchstens 32)
+  function obdBytes(r, pfx, n) {
+    var i = r.indexOf(pfx);
+    if (i < 0) return null;
+    var h = r.slice(i + pfx.length).match(/^(?:[0-9A-F]{2})*/)[0], a = [];
+    for (var k = 0; k + 2 <= h.length && a.length < (n || 32); k += 2) a.push(parseInt(h.substr(k, 2), 16));
+    return a.length >= (n || 1) ? a : null;
+  }
+  // Empfänger der Anfragen umstellen: 7DF = alle Steuergeräte (Standard), 7E0 = Motor, 726 = Bordnetz
+  async function obdHdr(h) {
+    if (obdx.hdr === h) return true;
+    var r = await obdSend("ATSH" + h, 1000);
+    if (!/OK/.test(r)) return false;
+    obdx.hdr = h;
+    var phys = /^7E[0-7]$/.test(h) || h === "7DF";
+    if (!phys) { await obdSend("ATCRA" + (parseInt(h, 16) + 8).toString(16).toUpperCase(), 1000); obdx.cra = true; }
+    else if (obdx.cra) { await obdSend("ATAR", 1000); obdx.cra = false; }
+    return true;
+  }
+
+  async function obdxInit() {
+    obdx.init = true;
+    var r = await obdSend("ATDPN", 1000);
+    obdx.proto = r.replace(/[^0-9A-C]/g, "").slice(-1);
+    obdx.can = /^[6-9]$/.test(obdx.proto);
+    obdx.can11 = obdx.proto === "6" || obdx.proto === "8";
+    obdx.hdr = "7DF"; obdx.cra = false;
+    obdx.order = [];
+    if (obd.sup) for (var k in obd.sup) if (!AV_SUP_PIDS[k]) obdx.order.push(k);
+    obdx.order.sort();
+  }
+
+  // Ein Schritt im freien Platz der OBD-Schleife (wenige Anfragen, damit die Drehzahl schnell bleibt)
+  async function obdExtra() {
+    if (!obdx.init) return obdxInit();
+    if (obdxScanning()) return scanStep();
+    if (!obdx.open) return;
+    if (Date.now() >= obdx.dtcAt) return avDtcStep();
+    if (obdx.can11 && (obdx.fq.length || Date.now() >= obdx.fordAt) && await avFordStep()) return;
+    if (obdx.foundOpen && obdx.can11 && obdx.found && obdx.found.list.length && obdx.tick++ % 2) return avFoundStep();
+    await avStdStep();
+  }
+  async function avStdStep() {
+    if (!obdx.order.length) return;
+    if (!await obdHdr("7DF")) return;
+    for (var k = 0; k < 3; k++) {
+      var pid = obdx.order[obdx.qi++ % obdx.order.length], d = avDef(pid), v = obdx.vals[pid] || (obdx.vals[pid] = { fail: 0 });
+      if (pid === "0C" || (d.once && v.a)) continue;   // Drehzahl liest die Schleife ohnehin; Feste Angaben nur einmal
+      var r = obdClean(await obdSend("01" + pid + (d.n && d.n <= 5 ? obd.suffix : ""), 1500));
+      var a = obdBytes(r, "41" + pid, d.n);
+      if (a) { v.a = a; v.t = Date.now(); v.fail = 0; } else v.fail++;
+    }
+  }
+  // Fehlerspeicher: gespeichert (03), vorgemerkt (07), dauerhaft (0A)
+  function dtcName(h) { var b = parseInt(h.substr(0, 2), 16); return "PCBU".charAt(b >> 6) + ((b >> 4) & 3) + h.substr(1, 3); }
+  function dtcParse(r, resp) {
+    var i = r.indexOf(resp), out = [], guard = 0;
+    if (i < 0) return /NODATA/.test(r) ? [] : /7F|\?/.test(r) ? "na" : null;
+    while (i >= 0 && guard++ < 10) {
+      var p = i + 2, cnt = 3;
+      if (obdx.can) { cnt = parseInt(r.substr(p, 2), 16); p += 2; }
+      if (isNaN(cnt)) break;
+      for (var k = 0; k < cnt && p + 4 <= r.length; k++, p += 4) {
+        var h = r.substr(p, 4);
+        if (!/^[0-9A-F]{4}$/.test(h)) break;
+        if (h !== "0000") { var c = dtcName(h); if (out.indexOf(c) < 0) out.push(c); }
+      }
+      i = r.indexOf(resp, p);
+    }
+    return out;
+  }
+  async function avDtcStep() {
+    obdx.dtcAt = Date.now() + 30000;
+    if (!await obdHdr("7DF")) return;
+    var res = {}, modes = [["03", "43"], ["07", "47"], ["0A", "4A"]];
+    for (var i = 0; i < modes.length; i++) res[modes[i][0]] = dtcParse(obdClean(await obdSend(modes[i][0], 3000)), modes[i][1]);
+    obdx.dtc = res;
+  }
+  async function avFordStep() {
+    if (!obdx.fq.length) {
+      obdx.fordAt = Date.now() + 8000;
+      obdx.fq = FORD_DIDS.filter(function (f) { var s = obdx.ford[f[0] + f[1]]; return !obdx.fordPass || (s && s.a); });
+      obdx.fordPass = true;
+      if (!obdx.fq.length) return false;
+    }
+    var m = obdx.fq[0][0], batch = [];
+    while (obdx.fq.length && obdx.fq[0][0] === m && batch.length < 4) batch.push(obdx.fq.shift());
+    if (await obdHdr(m)) {
+      for (var i = 0; i < batch.length; i++) {
+        var f = batch[i], st = obdx.ford[f[0] + f[1]] || (obdx.ford[f[0] + f[1]] = {});
+        var a = obdBytes(obdClean(await obdSend("22" + f[1], 1000)), "62" + f[1], 0);
+        if (a) { st.a = a; st.t = Date.now(); } else st.no = true;
+      }
+    }
+    await obdHdr("7DF");
+    return true;
+  }
+  // Gefundene Werte aus dem Suchlauf der Reihe nach neu lesen (nur solange die Liste aufgeklappt ist)
+  async function avFoundStep() {
+    var L = obdx.found.list, m = null, n = 0;
+    for (var k = 0; k < L.length && n < 3; k++) {
+      var it = L[obdx.fi % L.length];
+      if (m && it.m !== m) break;
+      obdx.fi++;
+      if (it.lock) continue;
+      if (!m) { m = it.m; if (!await obdHdr(m)) break; }
+      var a = obdBytes(obdClean(await obdSend("22" + it.d, 1000)), "62" + it.d, 0);
+      if (a) { it.a = a; it.t = Date.now(); }
+      n++;
+    }
+    await obdHdr("7DF");
+  }
+
+  // ---- Suchlauf ----
+  function scanStart() {
+    if (!obd.active || !obdx.can11 || rec || obdxScanning()) return;
+    var list = [];
+    SCAN_RANGES.forEach(function (r) { for (var d = r[1]; d <= r[2]; d++) list.push([r[0], hex4(d)]); });
+    obdx.scan = { run: true, list: list, i: 0, found: [], skip: {}, alive: {}, silent: {}, t0: Date.now(), msg: "" };
+    avUI();
+  }
+  async function scanStep() {
+    var s = obdx.scan;
+    if (rec && !s.stop) { s.stop = true; s.msg = "Suchlauf abgebrochen, weil eine Fahrt aufgenommen wird."; }
+    for (var k = 0; k < 6 && !s.stop; k++) {
+      while (s.i < s.list.length && s.skip[s.list[s.i][0]]) s.i++;
+      if (s.i >= s.list.length) break;
+      var m = s.list[s.i][0], d = s.list[s.i][1];
+      if (!await obdHdr(m)) { s.skip[m] = "lässt sich nicht ansprechen"; continue; }
+      var r = obdClean(await obdSend("22" + d, 800));
+      if (/7F2278/.test(r) && r.indexOf("62" + d) < 0) r = obdClean(await obdSend("22" + d, 2000));   // „Moment bitte“: noch einmal
+      var a = obdBytes(r, "62" + d, 0);
+      if (a) { s.found.push({ m: m, d: d, a: a, t: Date.now() }); s.alive[m] = true; }
+      else if (/7F2233/.test(r)) { s.found.push({ m: m, d: d, a: null, lock: true }); s.alive[m] = true; }
+      else if (/7F22(11|7F)/.test(r)) s.skip[m] = "kennt keine Herstellerwerte";
+      else if (/7F22/.test(r)) s.alive[m] = true;
+      else if (!s.alive[m] && (s.silent[m] = (s.silent[m] || 0) + 1) >= 12) s.skip[m] = "antwortet nicht";
+      s.i++;
+    }
+    if (obdx.hdr !== "7E0") await obdHdr("7DF");   // Motorsteuergerät beantwortet auch die Drehzahl, alle anderen nicht
+    if (s.stop || s.i >= s.list.length) await scanEnd();
+  }
+  async function scanEnd() {
+    var s = obdx.scan;
+    if (!s) return;
+    var done = s.i >= s.list.length;
+    s.run = false;
+    if (obd.active) { try { await obdHdr("7DF"); } catch (e) {} }
+    // Abgebrochen: einen vollständigen früheren Suchlauf nicht durch einen halben ersetzen
+    if (done || (s.found.length && !(obdx.found && obdx.found.complete))) {
+      obdx.found = { at: Date.now(), complete: done, list: s.found.map(function (f) { return { m: f.m, d: f.d, a: f.a, lock: !!f.lock }; }) };
+      try { localStorage.setItem(AV_SCAN_KEY, JSON.stringify(obdx.found)); } catch (e) {}
+    }
+    if (!s.msg) {
+      var skipped = Object.keys(s.skip).map(function (m) { return (FORD_MODS[m] || m) + " " + s.skip[m]; });
+      s.msg = (done ? "Suchlauf fertig: " : "Suchlauf abgebrochen: ") + s.found.length + " Werte gefunden." + (skipped.length ? " (" + skipped.join(", ") + ")" : "");
+    }
+    avUI();
+  }
+
+  // ---- Anzeige der Liste ----
+  var avEls = {}, avNext = 0;
+  function avRow(box, key, name, sub) {
+    var row = document.createElement("div");
+    row.className = "av";
+    var n = document.createElement("span"); n.className = "av-n"; n.textContent = name;
+    if (sub) { var s = document.createElement("small"); s.textContent = sub; n.appendChild(s); }
+    var v = document.createElement("b"); v.className = "av-v"; v.textContent = "…";
+    row.appendChild(n); row.appendChild(v); box.appendChild(row);
+    avEls[key] = v;
+    return row;
+  }
+  function avGroup(title, note) {
+    var g = document.createElement("div");
+    g.className = "avg";
+    var h = document.createElement("h4"); h.textContent = title; g.appendChild(h);
+    if (note) { var p = document.createElement("p"); p.className = "allv-note"; p.textContent = note; g.appendChild(p); }
+    $("avList").appendChild(g);
+    return g;
+  }
+  // Liste neu aufbauen, wenn sich die Verbindung (und damit die gemeldeten Werte) geändert hat
+  function avBuild() {
+    var key = obd.active && obdx.init ? obdx.order.join(",") + "|" + obdx.proto : "";
+    if (key === obdx.builtKey) return;
+    obdx.builtKey = key;
+    $("avList").textContent = ""; avEls = {};
+    if (!key) return;
+    var g = avGroup("Überblick");
+    avRow(g, "gear", "Gang", "aus Tempo und Drehzahl berechnet");
+    avRow(g, "mil", "Motorkontrollleuchte");
+    avRow(g, "dtc03", "Gespeicherte Fehler");
+    avRow(g, "dtc07", "Vorgemerkte Fehler", "noch nicht bestätigt");
+    avRow(g, "dtc0A", "Dauerhafte Fehler", "lassen sich nicht löschen");
+    avRow(g, "proto", "Verbindung zum Auto");
+    for (var gi = 0; gi < AV_GROUPS.length; gi++) {
+      var pids = obdx.order.filter(function (p) { return p !== "01" && avDef(p).g === AV_GROUPS[gi][0]; });
+      if (!pids.length) continue;
+      var box = avGroup(AV_GROUPS[gi][1]);
+      pids.forEach(function (p) { avRow(box, "p" + p, avDef(p).name, "01 " + p); });
+    }
+    if (obdx.can11) {
+      var fb = avGroup("Ford-Werte", "Nicht genormt. Die Umrechnung ist nicht von Ford bestätigt: vergleiche sie mit der Anzeige im Auto.");
+      fb.id = "avFord";
+      FORD_DIDS.forEach(function (f) { avRow(fb, "f" + f[0] + f[1], f[2], (FORD_MODS[f[0]] || f[0]) + " · 22 " + f[1]).hidden = true; });
+      var none = document.createElement("p"); none.className = "allv-note"; none.id = "avFordNone"; fb.appendChild(none);
+    }
+  }
+  function avValText(d, a) {
+    var x;
+    try { x = d.f(a); } catch (e) { x = null; }
+    if (typeof x === "number" && isFinite(x)) return vu(x, d.dec, d.u);
+    if (typeof x === "string") return x;
+    return "Rohdaten " + hexBytes(a);
+  }
+  function avSet(key, txt, dim) {
+    var el = avEls[key];
+    if (!el) return;
+    setText(el, txt);
+    el.classList.toggle("dim", !!dim);
+  }
+  function avDtcText(l) { return l == null ? "…" : l === "na" ? "n. v." : l.length ? l.join(", ") : "keine"; }
+  function avRender() {
+    if (!obdx.open) return;
+    avBuild();
+    var now = Date.now();
+    if (!obd.active) setText($("avInfo"), "Verbinde zuerst den OBD-Adapter. Dann stehen hier alle Werte, die dein Auto liefert.");
+    else if (!obdx.init) setText($("avInfo"), "Frage das Auto ab …");
+    else if (!obd.sup) setText($("avInfo"), "Dein Auto hat nicht gemeldet, welche genormten Werte es kennt. Gang, Fehlerspeicher und Ford-Werte stehen trotzdem hier.");
+    else setText($("avInfo"), "Dein Auto meldet " + obdx.order.length + " genormte Werte. Sie werden der Reihe nach abgefragt, solange diese Liste offen ist. Ein Durchlauf dauert einige Sekunden.");
+    if (obd.active && obdx.init) {
+      var gv = gearVal();
+      avSet("gear", gv ? gv + ". Gang" : "– (Stand, Kupplung oder Leerlauf)", !gv);
+      var m = obdx.vals["01"];
+      avSet("mil", m && m.a ? (m.a[0] & 128 ? "an" : "aus") : (obd.sup && !obd.sup["01"] ? "n. v." : "…"), !(m && m.a));
+      var dt = obdx.dtc || {};
+      avSet("dtc03", avDtcText(dt["03"]), dt["03"] == null); avSet("dtc07", avDtcText(dt["07"]), dt["07"] == null); avSet("dtc0A", avDtcText(dt["0A"]), dt["0A"] == null);
+      avSet("proto", AV_PROTO[obdx.proto] || "unbekannt");
+      obdx.order.forEach(function (p) {
+        var d = avDef(p), v = obdx.vals[p];
+        if (p === "0C") { avSet("p0C", obd.miss < 2 ? vu(obd.rpm, 0, "U/min") : "–"); return; }
+        if (!v || !v.a) { avSet("p" + p, v && v.fail >= 3 ? "keine Antwort" : "…", true); return; }
+        avSet("p" + p, avValText(d, v.a), now - v.t > 30000 && !d.once);
+      });
+      if (obdx.can11) {
+        var any = false;
+        FORD_DIDS.forEach(function (f) {
+          var st = obdx.ford[f[0] + f[1]], el = avEls["f" + f[0] + f[1]];
+          if (!el) return;
+          el.parentNode.hidden = !(st && st.a);
+          if (!(st && st.a)) return;
+          any = true;
+          avSet("f" + f[0] + f[1], f[3] ? avValText({ f: f[3], u: f[4], dec: f[5] }, st.a) : "Rohwert " + avBE(st.a) + " (" + hexBytes(st.a) + ")", now - st.t > 30000);
+        });
+        setText($("avFordNone"), any ? "" : obdx.fordPass && !obdx.fq.length ? "Keiner der bekannten Ford-Werte hat geantwortet. Der Suchlauf unten findet vielleicht andere." : "Frage Ford-Werte ab …");
+      }
+    }
+    avUI();
+  }
+  // Suchlauf-Bereich und gefundene Werte
+  function avUI() {
+    if (!$("avScan")) return;
+    var s = obdx.scan, run = obdxScanning();
+    $("avScan").hidden = run;
+    $("avScan").disabled = !obd.active || !obdx.can11 || !!rec;
+    $("avProg").hidden = !run;
+    var info = "";
+    if (run) {
+      var pct2 = Math.floor(s.i / s.list.length * 100), el = (Date.now() - s.t0) / 1000;
+      var left = s.i > 30 ? Math.max(0, el / s.i * (s.list.length - s.i)) : null;
+      $("avProg").querySelector(".ri-bar i").style.width = pct2 + "%";
+      setText($("avProg").querySelector(".ri-ptxt"), "Suche … " + pct2 + " % · " + s.found.length + " gefunden" + (left == null ? "" : left < 20 ? " · gleich fertig" : " · noch etwa " + Math.ceil(left / 60) + " Min."));
+    } else if (s && s.msg) info = s.msg;
+    else if (!obd.active) info = "";
+    else if (obdx.init && !obdx.can11) info = "Der Suchlauf geht nur bei Autos mit CAN-Bus (11 Bit).";
+    else if (rec) info = "Während einer Aufnahme nicht möglich.";
+    if (!run && !info && obdx.found) info = "Letzter Suchlauf: " + fmtDate(new Date(obdx.found.at)) + " " + fmtClock(new Date(obdx.found.at)).slice(0, 5) + ", " + obdx.found.list.length + " Werte gefunden.";
+    setText($("avScanInfo"), info);
+    var fd = $("avFound"), L = obdx.found ? obdx.found.list : [];
+    fd.hidden = !L.length || run;
+    setText(fd.querySelector("summary span"), String(L.length));
+    if (obdx.foundOpen && L.length) {
+      var box = fd.querySelector(".av-found");
+      if (box.childNodes.length !== L.length) {
+        box.textContent = ""; L.forEach(function (it) { avRow(box, "s" + it.m + it.d, avFoundName(it), (FORD_MODS[it.m] || it.m) + " · 22 " + it.d); });
+      }
+      L.forEach(function (it) { avSet("s" + it.m + it.d, it.lock ? "gesperrt" : it.a ? avBE(it.a.slice(0, 4)) + " (" + hexBytes(it.a) + ")" : "–", !it.t); });
+    }
+  }
+  function avFoundName(it) {
+    for (var i = 0; i < FORD_DIDS.length; i++) if (FORD_DIDS[i][0] === it.m && FORD_DIDS[i][1] === it.d) return FORD_DIDS[i][2];
+    return "Speicherplatz " + it.d;
+  }
+  function avOpen(open) {
+    obdx.open = open;
+    $("avBody").hidden = !open;
+    $("avBtn").textContent = open ? "Ausblenden" : "Anzeigen";
+    $("avBtn").setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) { obdx.dtcAt = 0; obdx.fordAt = 0; avRender(); }
+  }
+
+  // ---- Bericht zum Teilen (Text) ----
+  function avReport() {
+    var L = [], now = new Date();
+    L.push("Motorsound – Werte des Autos");
+    L.push("Stand: " + fmtDate(now) + " " + fmtClock(now) + " · App-Version " + APP_VERSION);
+    if (!obd.active || !obdx.init) L.push("Nicht verbunden.");
+    else {
+      L.push("Verbindung: " + (AV_PROTO[obdx.proto] || obdx.proto || "unbekannt"));
+      var gv = gearVal();
+      L.push("Gang (berechnet): " + (gv ? gv : "–") + " · gelernt (km/h je 1000 U/min): " + gear.c.map(function (x) { return numDe(x, 1); }).join(" / "));
+      var dt = obdx.dtc || {};
+      L.push("Fehler gespeichert: " + avDtcText(dt["03"]) + " · vorgemerkt: " + avDtcText(dt["07"]) + " · dauerhaft: " + avDtcText(dt["0A"]));
+      L.push("");
+      L.push("Genormte Werte (Modus 01), vom Auto gemeldet: " + obdx.order.length);
+      obdx.order.forEach(function (p) {
+        var d = avDef(p), v = obdx.vals[p];
+        var t = p === "0C" ? vu(obd.rpm, 0, "U/min") : v && v.a ? avValText(d, v.a) + "  [" + hexBytes(v.a) + "]" : v && v.fail >= 3 ? "keine Antwort" : "noch nicht gelesen";
+        L.push("01 " + p + "  " + d.name + ": " + t);
+      });
+      if (obdx.can11) {
+        L.push("");
+        L.push("Ford-Werte (Modus 22):");
+        FORD_DIDS.forEach(function (f) {
+          var st = obdx.ford[f[0] + f[1]];
+          L.push(f[0] + " 22 " + f[1] + "  " + f[2] + ": " + (st && st.a ? (f[3] ? avValText({ f: f[3], u: f[4], dec: f[5] }, st.a) : "Rohwert " + avBE(st.a)) + "  [" + hexBytes(st.a) + "]" : st ? "keine Antwort" : "noch nicht gelesen"));
+        });
+      }
+    }
+    if (obdx.found) {
+      L.push("");
+      L.push("Suchlauf " + fmtDate(new Date(obdx.found.at)) + " " + fmtClock(new Date(obdx.found.at)) + (obdx.found.complete ? "" : " (abgebrochen)") + ": " + obdx.found.list.length + " Werte");
+      obdx.found.list.forEach(function (it) { L.push(it.m + " 22 " + it.d + "  " + (it.lock ? "gesperrt" : it.a ? hexBytes(it.a) + "  (" + avBE(it.a.slice(0, 4)) + ")" : "–")); });
+    }
+    return L.join("\r\n").replace(/\u00a0/g, " ") + "\r\n";
+  }
+  function avShare() {
+    var txt = avReport(), d = new Date();
+    var name = "Motorsound-Werte_" + d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + "_" + pad2(d.getHours()) + "-" + pad2(d.getMinutes()) + ".txt";
+    var f = recFile(new Blob([txt], { type: "text/plain" }), name, "text/plain");
+    var fallback = function () {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain" })); a.download = name; a.rel = "noopener";
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    };
+    if (recCanShare(f)) navigator.share({ files: [f] }).catch(function (e) { if (!e || e.name !== "AbortError") fallback(); });
+    else if (navigator.share) navigator.share({ title: "Motorsound-Werte", text: txt }).catch(function (e) { if (!e || e.name !== "AbortError") fallback(); });
+    else fallback();
+  }
+
+  $("avBtn").addEventListener("click", function () { avOpen(!obdx.open); });
+  $("avScan").addEventListener("click", function () { $("avScanStop").disabled = false; scanStart(); });
+  $("avScanStop").addEventListener("click", function () {
+    if (!obdxScanning()) return;
+    obdx.scan.stop = true; obdx.scan.msg = "";   // der laufende Schritt hört auf und räumt auf
+    this.disabled = true;
+    if (!obd.active) scanEnd();
+  });
+  $("avShare").addEventListener("click", avShare);
+  $("avFound").addEventListener("toggle", function () { obdx.foundOpen = this.open; avUI(); });
+
   // ---- Werte für die Anzeige ----
   // Zahl, null (gerade kein Wert) oder "na" (liefert das Auto nicht)
   function sigVal(k) {
@@ -1813,6 +2489,7 @@ input[type=range]:disabled { opacity: 0.6; }
   }
   function sigNA(k) { var p = SIG_PIDS[k]; return !!p && (p.na || !sigSupported(p)); }
   function srcVal(src) {
+    if (src === "gear") return gearVal();
     if (src === "rpm") return obd.active && obd.miss < 2 ? obd.rpm : null;
     if (src === "pedal") return !obd.active ? null : obd.gasPid ? obd.load * 100 : "na";
     if (src === "lph" || src === "l100") {
@@ -2140,7 +2817,7 @@ input[type=range]:disabled { opacity: 0.6; }
 
   // ---- Tabelle: Spalten mit Überschrift, Quelle und Nachkommastellen ----
   var REC_COLS = [
-    ["Geschwindigkeit km/h", "speed", 0], ["Drehzahl U/min", "rpm", 0], ["Motorlast %", "load", 1], ["Drosselklappe %", "throttle", 1],
+    ["Geschwindigkeit km/h", "speed", 0], ["Drehzahl U/min", "rpm", 0], ["Gang", "gear", 0], ["Motorlast %", "load", 1], ["Drosselklappe %", "throttle", 1],
     ["Gaspedal %", "pedal", 0], ["Kühlmittel °C", "coolant", 0], ["Öltemperatur °C", "oil", 0], ["Ansaugluft °C", "iat", 0],
     ["Außentemperatur °C", "ambient", 0], ["Spannung V", "volt", 2], ["Tankinhalt %", "fuel", 1], ["Tankinhalt Rohwert %", "fuelRaw", 1], ["Kilometerstand km", "odo", 1],
     ["Verbrauch L/h", "lph", 2], ["Verbrauch L/100 km", "l100", 1], ["Saugrohrdruck kPa", "map", 0], ["Luftmasse g/s", "maf", 2],

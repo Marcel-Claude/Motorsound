@@ -145,6 +145,8 @@ body.wide main { max-width: 1200px; }
 .dash-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dash-head h2 { margin: 4px 0; }
 .dash-head button { flex: 0 0 auto; padding: 0 20px; }
+.dash-btns { display: flex; gap: 8px; }
+.dash-head .dash-btns button { padding: 0 16px; }
 .dash-state { color: var(--muted); font-size: 14px; margin: 6px 0 12px; }
 .dash-filter { background: var(--panel); border-radius: 14px; padding: 12px; margin-bottom: 14px; display: grid; gap: 12px; }
 .dash-filter[hidden] { display: none; }
@@ -172,7 +174,7 @@ body.wide main { max-width: 1200px; }
 .rec-info.on::before, nav.tabs button.rec::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--hot); margin: 0 6px 0 0; vertical-align: 1px; animation: recBlink 1.2s steps(2, start) infinite; }
 nav.tabs button.rec::after { margin: 0 0 0 6px; }
 @keyframes recBlink { to { visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { .rec-info.on::before, nav.tabs button.rec::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .rec-info.on::before, nav.tabs button.rec::after, .lb-rec::before { animation: none; } }
 .rec-opts { margin: -8px 0 12px; }
 .rec-opts label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; font-weight: 400; cursor: pointer; }
 .rec-opts input[type=checkbox] { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
@@ -244,6 +246,8 @@ button.danger { background: var(--hot); border-color: var(--hot); color: var(--o
 .tile-num { justify-content: center; align-items: center; text-align: center; }
 .num-box { border: 1px solid var(--track); background: var(--bg); border-radius: 12px; padding: 8px 10px; padding: 6cqw 7cqw; white-space: nowrap; }
 .num-box .t-big { font-size: 26px; font-size: 15cqw; }
+.tile-num.short .num-box { min-width: 34%; }
+.tile-num.short .num-box .t-big { font-size: 48px; font-size: 30cqw; }
 .tile-num .t-lbl { position: absolute; left: 0; right: 0; bottom: 8cqw; }
 .tile-group { justify-content: space-between; }
 .tg-title { text-align: right; font-weight: 700; color: var(--muted); font-size: 14px; font-size: 9cqw; line-height: 1; }
@@ -253,6 +257,44 @@ button.danger { background: var(--hot); border-color: var(--hot); color: var(--o
 .tg-row .u { color: var(--muted); font-size: 11px; font-size: 7cqw; margin-left: 3px; }
 .tg-bar { grid-column: 1 / -1; height: 4px; height: 2.6cqw; background: var(--track); border-radius: 99px; overflow: hidden; margin-top: 2px; }
 .tg-bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width 0.3s ease-out; }
+/* Übersicht: alle Anzeigen auf einem Bildschirm, ohne Scrollen (im Querformat von selbst).
+   Die App rechnet Spalten, Zeilen und die Kachelgröße aus: --c, --r, --g (Abstand) und --u (1 % der Kachel). */
+.land-bar { display: none; }
+body.land { overflow: hidden; }
+body.land #view-live {
+  position: fixed; inset: 0; z-index: 30;
+  display: flex; flex-direction: column; gap: 6px;
+  background: var(--bg); overflow: hidden;
+  padding: max(6px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+}
+body.land #view-live > :not(.land-bar):not(.dash-grid):not(.dash-defs) { display: none; }
+body.land .land-bar { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; min-height: 34px; color: var(--muted); font-size: 15px; line-height: 1.2; white-space: nowrap; }
+.lb-clock { color: var(--ink); font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; }
+.lb-state { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lb-rec { color: var(--hot); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lb-rec::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--hot); margin: 0 6px 0 0; vertical-align: 1px; animation: recBlink 1.2s steps(2, start) infinite; }
+body.land .land-bar button { flex: 0 0 auto; min-height: 34px; padding: 0 14px; border-radius: 10px; font-size: 15px; }
+body.land .dash-grid {
+  flex: 1 1 0; min-height: 0; gap: var(--g, 8px);
+  grid-template-columns: repeat(var(--c, 4), minmax(0, 1fr)); grid-template-rows: repeat(var(--r, 3), minmax(0, 1fr));
+}
+body.land .tile { aspect-ratio: auto; min-height: 0; border-radius: calc(var(--u) * 14); font-size: calc(var(--u) * 9); }
+body.land .tile-graph, body.land .tile-num, body.land .tile-group { padding: calc(var(--u) * 8); }
+body.land .t-top { gap: calc(var(--u) * 3); }
+body.land .t-big { font-size: calc(var(--u) * 21); }
+body.land .t-big.na { font-size: calc(var(--u) * 13); }
+body.land .t-unit { font-size: calc(var(--u) * 9); }
+body.land .t-lbl { font-size: calc(var(--u) * 9); margin-top: calc(var(--u) * 3); }
+body.land .num-box { padding: calc(var(--u) * 6) calc(var(--u) * 7); border-radius: calc(var(--u) * 9); }
+body.land .num-box .t-big { font-size: calc(var(--u) * 15); }
+body.land .tile-num.short .num-box .t-big { font-size: calc(var(--u) * 30); }
+body.land .tile-num .t-lbl { bottom: calc(var(--u) * 8); }
+body.land .tg-title { font-size: calc(var(--u) * 9); }
+body.land .tg-row { column-gap: calc(var(--u) * 3); }
+body.land .tg-row .l { font-size: calc(var(--u) * 8); }
+body.land .tg-row b { font-size: calc(var(--u) * 11); }
+body.land .tg-row .u { font-size: calc(var(--u) * 7); margin-left: calc(var(--u) * 2); }
+body.land .tg-bar { height: calc(var(--u) * 2.6); margin-top: calc(var(--u) * 1.4); }
 .dash-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .dash-defs .s0 { stop-color: var(--accent); stop-opacity: 0.3; }
 .dash-defs .s1 { stop-color: var(--accent); stop-opacity: 1; }
@@ -343,7 +385,10 @@ input[type=range]:disabled { opacity: 0.6; }
     </svg>
     <div class="dash-head">
       <h2>Live-Daten</h2>
-      <button id="dashFilterBtn" type="button" aria-expanded="false" aria-controls="dashFilter">Anpassen</button>
+      <div class="dash-btns">
+        <button id="landBtn" type="button">Übersicht</button>
+        <button id="dashFilterBtn" type="button" aria-expanded="false" aria-controls="dashFilter">Anpassen</button>
+      </div>
     </div>
     <p id="dashState" class="dash-state">Nicht verbunden</p>
     <div class="rec-row">
@@ -363,9 +408,16 @@ input[type=range]:disabled { opacity: 0.6; }
         <button id="dashStd" type="button">Standard</button>
       </div>
     </div>
+    <div id="landBar" class="land-bar">
+      <span id="landClock" class="lb-clock">–</span>
+      <span id="landState" class="lb-state"></span>
+      <span id="landRec" class="lb-rec" hidden></span>
+      <button id="landExit" type="button">Schließen</button>
+    </div>
     <div id="dashGrid" class="dash-grid"></div>
     <p id="dashEmpty" class="hint" hidden>Keine Anzeigen ausgewählt. Tippe auf „Anpassen“ und wähle aus, was du sehen möchtest.</p>
     <p class="hint">Die Werte kommen vom OBD-Adapter. Was dein Auto nicht liefert, steht als „n. v.“ da. Der Verbrauch wird aus der Luftmasse geschätzt, wenn das Auto ihn nicht direkt meldet (für Benziner). Der Tankinhalt wird wie im Auto über drei Minuten geglättet, weil der Sprit beim Fahren schwappt. Den Gang berechnet die App aus Tempo und Drehzahl, „–“ heißt Stand, Kupplung getreten oder Leerlauf. Alle weiteren Werte deines Autos findest du im Tab „OBD“. Auswahl und Reihenfolge bleiben gespeichert.</p>
+    <p class="hint">Drehst du das Handy quer, zeigt die App alle ausgewählten Anzeigen auf einem Bildschirm, ohne Scrollen, groß genug für die Halterung. Hochkant geht das mit „Übersicht“. „Schließen“ bringt dich zur normalen Ansicht zurück.</p>
     <div class="rec-sec">
       <h3 class="dl-h">Aufgenommene Fahrten</h3>
       <figure id="recPrevBox" class="rec-prev-box" hidden>
@@ -487,7 +539,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-08-4";
+  var APP_VERSION = "2026-12-08-5";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -2681,8 +2733,10 @@ input[type=range]:disabled { opacity: 0.6; }
       dashTiles.push(t);
     }
     $("dashEmpty").hidden = dashTiles.length > 0;
+    $("landBtn").disabled = !dashTiles.length;
     dashNeed = dashNeeded();
     dashNext = 0; dashGraphNext = 0;
+    if (land.on) { if (dashTiles.length) landFit(); else landSet(false); }
   }
   function dashMakeTile(d) {
     var el = document.createElement("div"), t = { d: d };
@@ -2759,9 +2813,10 @@ input[type=range]:disabled { opacity: 0.6; }
         continue;
       }
       v = srcVal(d.src);
-      var num = typeof v === "number";
-      setText(t.val, fmtVal(d, v));
+      var num = typeof v === "number", txt = fmtVal(d, v);
+      setText(t.val, txt);
       t.val.classList.toggle("na", !num);
+      if (d.type === "num") t.el.classList.toggle("short", txt.length <= 2);   // Gang: große Ziffer
       if (d.type === "gauge") {
         var f = num ? frac01(v, d.min, d.max) : 0;
         t.fill.setAttribute("stroke-dasharray", (f * 100).toFixed(1) + " 200");
@@ -2776,7 +2831,63 @@ input[type=range]:disabled { opacity: 0.6; }
       }
     }
     dashStatus(now);
+    if (land.on) landBar(now);
   }
+
+  /* ---- Übersicht: alle Anzeigen auf einem Bildschirm ----
+     Dreht man das Handy im Live-Bereich quer, füllen die Anzeigen den ganzen Bildschirm, ohne Scrollen.
+     „Übersicht“ öffnet sie auch hochkant. Spalten und Zeilen werden so gewählt, dass die Kacheln möglichst groß sind;
+     Schrift und Zeiger wachsen mit. „Schließen“ gilt, bis das Handy wieder hochkant war. */
+  var land = { on: false, auto: false, off: false, wide: null };
+  function landWide() { return window.innerWidth > window.innerHeight && window.innerHeight <= 540; }   // Handy quer (nicht Computer oder Tablet)
+  function landSet(on, auto) {
+    on = !!on && curView === "live" && dashTiles.length > 0;
+    land.on = on; land.auto = on && !!auto;
+    document.body.classList.toggle("land", on);
+    if (on) { landFit(); dashRender(performance.now()); }
+  }
+  function landFit() {
+    if (!land.on) return;
+    var g = $("dashGrid"), w = g.clientWidth, h = g.clientHeight, n = Math.max(1, dashTiles.length);
+    var gap = Math.round(Math.max(4, Math.min(10, Math.min(w, h) / 45))), best = null;
+    for (var c = 1; c <= n; c++) {
+      var r = Math.ceil(n / c), s = Math.min((w - gap * (c - 1)) / c, (h - gap * (r - 1)) / r);
+      if (!best || s > best.s + 0.5) best = { c: c, r: r, s: s };
+    }
+    g.style.setProperty("--c", best.c); g.style.setProperty("--r", best.r);
+    g.style.setProperty("--g", gap + "px"); g.style.setProperty("--u", Math.max(0.3, best.s / 100).toFixed(3) + "px");
+  }
+  function landCheck() {
+    var wide = landWide(), was = land.wide;
+    if (wide !== was) {
+      land.wide = wide;
+      if (wide) { land.off = false; if (!land.on) landSet(true, true); }
+      else if (was !== null && land.on && land.auto) landSet(false);
+    }
+    landFit();
+  }
+  function landBar(now) {
+    var d = new Date(), s;
+    setText($("landClock"), pad2(d.getHours()) + ":" + pad2(d.getMinutes()));
+    if (obd.active) s = obdEngineOff(now) ? "OBD verbunden · Motor aus" : "OBD verbunden · " + obd.rate + " Werte/s";
+    else if (obd.offline) s = "OBD getrennt, verbinde neu …";
+    else if (obd.auto) s = "Suche OBD-Adapter …";
+    else s = "OBD nicht verbunden";
+    setText($("landState"), s);
+    var r = $("landRec");
+    r.hidden = !rec;
+    if (rec) setText(r, "Aufnahme " + fmtDur(Date.now() - rec.meta.start));
+  }
+  $("landBtn").addEventListener("click", function () { landSet(true, false); });
+  $("landExit").addEventListener("click", function () {
+    land.off = landWide();
+    landSet(false);
+    window.scrollTo(0, 0);
+  });
+  document.addEventListener("keydown", function (e) { if (land.on && e.key === "Escape") $("landExit").click(); });
+  window.addEventListener("resize", landCheck);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", landCheck);
+  window.addEventListener("orientationchange", function () { setTimeout(landCheck, 300); });
 
   // ---- Anpassen: Auswahl und Reihenfolge ----
   var ICON_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
@@ -3352,20 +3463,20 @@ input[type=range]:disabled { opacity: 0.6; }
     c.fillText(fitText(c, d.label, 100.8), 9.6, 45);
   }
   function recNum(c, d, fr) {
-    var v = fr.val(d.src), num = typeof v === "number", txt = fmtVal(d, v), fs = 18, tw, uw;
+    var v = fr.val(d.src), num = typeof v === "number", txt = fmtVal(d, v), short = txt.length <= 2, fs = short ? 36 : 18, tw, uw;   // Gang: große Ziffer wie live
     for (;;) {
       c.font = "700 " + fs + "px " + FONT_C; tw = c.measureText(txt).width;
       c.font = "400 " + (fs * 0.6) + "px " + FONT_T; uw = d.unit ? c.measureText(" " + d.unit).width : 0;
       if (tw + uw + 16.8 <= 106 || fs <= 10) break;
       fs -= 1;
     }
-    var bw = tw + uw + 16.8, bh = fs + 14.4, bx = 60 - bw / 2, by = 56 - bh / 2;
+    var bw = Math.max(short ? 40.8 : 0, tw + uw + 16.8), bh = fs + 14.4, bx = 60 - bw / 2, by = 56 - bh / 2;
     rrect(c, bx, by, bw, bh, 9.6);
     c.fillStyle = RP.bg; c.fill(); c.strokeStyle = RP.track; c.lineWidth = 0.8; c.stroke();
     c.textAlign = "left";
     c.fillStyle = num ? RP.ink : RP.muted; c.font = "700 " + fs + "px " + FONT_C;
-    c.fillText(txt, bx + 8.4, by + 7.2 + fs * 0.82);
-    if (d.unit) { c.fillStyle = RP.muted; c.font = "400 " + (fs * 0.6) + "px " + FONT_T; c.fillText(" " + d.unit, bx + 8.4 + tw, by + 7.2 + fs * 0.82); }
+    c.fillText(txt, bx + (bw - tw - uw) / 2, by + 7.2 + fs * 0.82);
+    if (d.unit) { c.fillStyle = RP.muted; c.font = "400 " + (fs * 0.6) + "px " + FONT_T; c.fillText(" " + d.unit, bx + (bw - tw - uw) / 2 + tw, by + 7.2 + fs * 0.82); }
     c.textAlign = "center"; c.fillStyle = RP.muted; c.font = "600 10.8px " + FONT_T;
     c.fillText(fitText(c, d.label, 100.8), 60, 108);
   }
@@ -3947,7 +4058,8 @@ input[type=range]:disabled { opacity: 0.6; }
     curView = name;
     try { localStorage.setItem(VIEW_KEY, name); } catch (e) {}   // beim nächsten Öffnen wieder hier starten
     document.body.classList.toggle("wide", name === "live");
-    if (name === "live") dashRender(performance.now());
+    if (name === "live") { if (land.wide && !land.off && !land.on) landSet(true, true); dashRender(performance.now()); }
+    else if (land.on) landSet(false);
     VIEWS.forEach(function (v) { $("view-" + v).classList.toggle("active", v === name); });
     var btns = document.querySelectorAll("nav.tabs button");
     for (var i = 0; i < btns.length; i++) {
@@ -3970,6 +4082,7 @@ input[type=range]:disabled { opacity: 0.6; }
   var startView = location.hash.replace("#", "");
   if (!startView) { try { startView = localStorage.getItem(VIEW_KEY) || ""; } catch (e) {} }
   showView(startView);
+  landCheck();
   obdStartup();
 
   // ---- Neue Version erkennen ----

@@ -487,7 +487,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-08-3";
+  var APP_VERSION = "2026-12-08-4";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -1246,6 +1246,9 @@ input[type=range]:disabled { opacity: 0.6; }
     obd.sup = supOk ? sup : null;
     var t = await send("010C1", 1500);
     obd.suffix = /410C[0-9A-F]{4}/.test(t) ? "1" : "";
+    // Drehzahl und Tempo in einer Anfrage (bei CAN-Autos erlaubt): Tempo kommt dann so oft wie die Drehzahl
+    var mp = obdParse01(await send("010C0D" + obd.suffix, 1500));
+    obd.multi = !!(mp["0C"] && mp["0D"]); obd.multiBad = 0;
     var m0 = t.match(/410C([0-9A-F]{2})([0-9A-F]{2})/);
     obd.rpm0 = m0 ? (parseInt(m0[1], 16) * 256 + parseInt(m0[2], 16)) / 4 : 0;
     // Gaspedal: erste PID, die antwortet
@@ -1275,16 +1278,37 @@ input[type=range]:disabled { opacity: 0.6; }
     obd.rpm = v; obd.lastT = now; obd.count++;
   }
 
+  // Antwort auf eine Abfrage mit mehreren Werten, z. B. „410C1AF80D32“ → { "0C": [26, 248], "0D": [50] }
+  var PID_LEN = { "0C": 2, "0D": 1 };
+  function obdParse01(r) {
+    var out = {}, p = (r || "").search(/41(0C|0D)/);
+    if (p < 0) return out;
+    p += 2;
+    while (p + 2 <= r.length) {
+      var pid = r.substr(p, 2), n = PID_LEN[pid], a = [];
+      if (!n || p + 2 + n * 2 > r.length) break;
+      for (var k = 0; k < n; k++) a.push(parseInt(r.substr(p + 2 + k * 2, 2), 16));
+      if (a.some(isNaN)) break;
+      if (!out[pid]) out[pid] = a;
+      p += 2 + n * 2;
+    }
+    return out;
+  }
   async function obdLoop(gen) {
     var n = 0;
     while (obd.active && obd.gen === gen) {
       try {
-        var r = await obdSend("010C" + obd.suffix, 1000);
+        var sp = SIG_PIDS.speed, both = obd.multi && !sp.na && sigSupported(sp);
+        var r = await obdSend((both ? "010C0D" : "010C") + obd.suffix, 1000), pv = obdParse01(r);
+        if (both && !pv["0C"]) {   // gemeinsame Abfrage ging schief: Drehzahl einzeln nachholen
+          r = await obdSend("010C" + obd.suffix, 1000); pv = obdParse01(r);
+          if (pv["0C"] && ++obd.multiBad >= 2) obd.multi = false;
+        }
         obd.raw = r;
-        var m = r.match(/410C([0-9A-F]{2})([0-9A-F]{2})/);
         // Keine Drehzahl (z. B. NO DATA, weil die Zündung aus ist): mitzählen
-        if (m) { obdPushRpm((parseInt(m[1], 16) * 256 + parseInt(m[2], 16)) / 4); obd.miss = 0; }
+        if (pv["0C"]) { obdPushRpm((pv["0C"][0] * 256 + pv["0C"][1]) / 4); obd.miss = 0; }
         else obd.miss++;
+        if (pv["0D"]) { sp.last = performance.now(); sp.fail = 0; sigSet("speed", pv["0D"][0]); }
         if (obd.gasPid && n % 2 === 0) {
           var gr = await obdSend(obd.gasPid + obd.suffix, 1000);
           var gm = gr.match(new RegExp("41" + obd.gasPid.slice(2) + "([0-9A-F]{2})"));
@@ -1702,7 +1726,7 @@ input[type=range]:disabled { opacity: 0.6; }
     baro:     { pid: "33", n: 1, every: 30000, f: function (a) { return a[0]; } },
     fuel:     { pid: "2F", n: 1, every: 5000,  f: pct },   // wird geglättet, siehe fuelSmooth
     runtime:  { pid: "1F", n: 2, every: 5000,  f: function (a) { return a[0] * 256 + a[1]; } },
-    odo:      { pid: "A6", n: 4, every: 30000, f: function (a) { return (((a[0] * 256 + a[1]) * 256 + a[2]) * 256 + a[3]) / 10; } },
+    odo:      { pid: "A6", n: 4, every: 10000, f: function (a) { return (((a[0] * 256 + a[1]) * 256 + a[2]) * 256 + a[3]) / 10; } },
     gearEcu:  { pid: "A4", n: 4, every: 500,  f: function (a) { return a[1] >> 4; } },   // Gang, falls das Auto ihn meldet
     volt:     { at: "ATRV", every: 2000 }      // Spannung misst der Adapter selbst, geht bei jedem Auto
   };
@@ -1860,29 +1884,40 @@ input[type=range]:disabled { opacity: 0.6; }
   // Startwerte: km/h je 1000 U/min im 1.–6. Gang (Fiesta 1.0 EcoBoost, Schaltgetriebe). Beim Fahren lernt
   // die App nach, wie dein Auto genau übersetzt ist, und merkt sich das. Passt das Verhältnis zu keinem Gang
   // (Kupplung getreten, Leerlauf, Schalten), steht „–“ da. Meldet das Auto den Gang selbst (PID A4), gilt der.
-  var GEAR_SEED = [7.7, 14.0, 21.1, 27.8, 34.9, 41.6], GEAR_KEY = "motorsound.gears";
-  var gear = { c: GEAR_SEED.slice(), cand: -1, n: 0, cur: null, t: 0, saveAt: 0 };
+  // km/h je 1000 U/min für den Fiesta 1.0 EcoBoost (6 Gänge), gemessen im Video vom 08.12.2026 (5. Gang geschätzt)
+  var GEAR_SEED = [7.4, 14.5, 22.2, 30.1, 36.8, 44.9], GEAR_KEY = "motorsound.gears2";
+  var gear = { c: GEAR_SEED.slice(), win: [], cur: null, t: 0, saveAt: 0 };
   try {
+    localStorage.removeItem("motorsound.gears");   // alte, falsch gelernte Werte
     var gsv = JSON.parse(localStorage.getItem(GEAR_KEY));
-    if (Array.isArray(gsv) && gsv.length === GEAR_SEED.length && gsv.every(function (x, i) { return typeof x === "number" && Math.abs(x / GEAR_SEED[i] - 1) <= 0.15; })) gear.c = gsv;
+    if (Array.isArray(gsv) && gsv.length === GEAR_SEED.length && gsv.every(function (x, i) { return typeof x === "number" && Math.abs(x / GEAR_SEED[i] - 1) <= 0.12; })) gear.c = gsv;
   } catch (e) {}
+  // Gang aus Tempo und Drehzahl. Angezeigt wird ein Gang erst, wenn das Verhältnis eine Weile gleich bleibt
+  // (bei getretener Kupplung oder im Leerlauf ändert es sich ständig), und er verschwindet, sobald es nicht mehr passt.
   function gearUpdate(v) {
     var now = performance.now();
     if (!obd.active || obd.miss >= 2 || now - obd.lastT > 400) return;   // Drehzahl nicht frisch: nichts ändern
     gear.t = now;
-    if (v < 4 || obd.rpm < 650) { gear.cur = v < 4 ? null : gear.cur; gear.cand = -1; gear.n = 0; return; }
-    var r = v / obd.rpm * 1000, best = -1, bd = 1;
+    if (v < 4 || obd.rpm < 650) { gear.cur = null; gear.win.length = 0; return; }
+    var r = v / obd.rpm * 1000, w = gear.win;
+    w.push({ t: now, r: r });
+    while (w.length > 2 && now - w[1].t >= 1200) w.shift();
+    var lo = Infinity, hi = 0, sum = 0;
+    for (var j = 0; j < w.length; j++) { lo = Math.min(lo, w[j].r); hi = Math.max(hi, w[j].r); sum += w[j].r; }
+    var stable = w.length >= 2 && now - w[0].t >= 600 && hi / lo <= 1.03 + 1 / v;   // 1 km/h Rundung zulassen
+    var best = -1, bd = 1;
     for (var i = 0; i < gear.c.length; i++) {
       var d = Math.abs(r / gear.c[i] - 1);
       if (d < bd) { bd = d; best = i; }
     }
-    var cand = bd <= 0.07 ? best : -1;
-    if (cand === gear.cand) gear.n++; else { gear.cand = cand; gear.n = 1; }
-    if (gear.n >= 2) gear.cur = cand >= 0 ? cand + 1 : null;
-    // Nachlernen, nur wenn der Gang eindeutig und eine Weile stabil ist
-    if (cand >= 0 && gear.n >= 3 && bd < 0.05 && v >= 12) {
-      var c = gear.c[cand] + (r - gear.c[cand]) * 0.05, s = GEAR_SEED[cand];
-      gear.c[cand] = Math.max(s * 0.85, Math.min(s * 1.15, c));
+    var cur = gear.cur ? gear.cur - 1 : -1;
+    if (cur >= 0 && Math.abs(r / gear.c[cur] - 1) <= 0.05 + 0.6 / v) { /* passt weiter */ }
+    else if (stable && bd <= 0.08) gear.cur = best + 1;
+    else gear.cur = null;
+    // Nachlernen, nur wenn der Gang eindeutig und stabil ist
+    if (stable && gear.cur === best + 1 && bd < 0.05 && v >= 15) {
+      var c = gear.c[best] + (sum / w.length - gear.c[best]) * 0.05, s0 = GEAR_SEED[best];
+      gear.c[best] = Math.max(s0 * 0.88, Math.min(s0 * 1.12, c));
       if (now >= gear.saveAt) { gear.saveAt = now + 30000; try { localStorage.setItem(GEAR_KEY, JSON.stringify(gear.c.map(function (x) { return +x.toFixed(3); }))); } catch (e) {} }
     }
   }
@@ -1890,7 +1925,7 @@ input[type=range]:disabled { opacity: 0.6; }
     if (!obd.active || obd.miss >= 2) return null;
     var ge = sigVal("gearEcu");
     if (typeof ge === "number" && ge > 0) return ge;
-    return performance.now() - gear.t < 3000 ? gear.cur : null;
+    return performance.now() - gear.t < 1500 ? gear.cur : null;
   }
 
   // ---- Alle Werte des Autos (OBD-Bereich) ----

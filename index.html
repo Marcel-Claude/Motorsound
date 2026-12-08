@@ -410,9 +410,9 @@ input[type=range]:disabled { opacity: 0.6; }
         <div id="avList"></div>
         <div class="avg">
           <h4>Suchlauf: weitere Ford-Werte</h4>
-          <p class="allv-note">Fragt im Motorsteuergerät und im Bordnetz-Steuergerät gut 3.000 Speicherplätze ab, um weitere Werte wie den Ölstand zu finden. Dauert einige Minuten, am besten im Stand bei laufendem Motor. Es wird nur gelesen, nichts verändert.</p>
+          <p class="allv-note">Fragt im Motorsteuergerät und im Bordnetz-Steuergerät gut 3.000 Speicherplätze ab, um weitere Werte wie den Ölstand zu finden. Dauert etwa 10–15 Minuten und geht auch während der Fahrt (nur nicht während einer Aufnahme). Du kannst ihn unterbrechen und später fortsetzen. Es wird nur gelesen, nichts verändert.</p>
           <button id="avScan" type="button">Suchlauf starten</button>
-          <div class="ri-prog" id="avProg" hidden><div class="ri-bar"><i></i></div><div class="row"><span class="ri-ptxt"></span><button id="avScanStop" type="button">Abbrechen</button></div></div>
+          <div class="ri-prog" id="avProg" hidden><div class="ri-bar"><i></i></div><div class="row"><span class="ri-ptxt"></span><button id="avScanStop" type="button">Unterbrechen</button></div></div>
           <p class="allv-note" id="avScanInfo"></p>
           <details id="avFound" hidden><summary>Gefundene Werte (<span>0</span>)</summary><div class="av-found"></div></details>
         </div>
@@ -487,7 +487,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-08-2";
+  var APP_VERSION = "2026-12-08-3";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -2109,15 +2109,22 @@ input[type=range]:disabled { opacity: 0.6; }
   // Modul (CAN-Adresse), Kennung, Name, Umrechnung (null = Rohwert), Einheit, Nachkommastellen
   function avBE(a) { var x = 0; for (var i = 0; i < Math.min(a.length, 4); i++) x = x * 256 + a[i]; return x; }
   function avTpms(a) { return (u16(a, 0) + 22) / 3 / 100; }
+  // Druck vor der Drosselklappe (absolut, 1/128 kPa) als Ladedruck in bar über dem Luftdruck
+  function avTip(a) {
+    var abs = u16(a, 0) / 128, b = obdx.vals["33"] && obdx.vals["33"].a ? obdx.vals["33"].a[0] : sigVal("baro");
+    return b == null ? vu(abs, 0, "kPa") + " absolut" : vu((abs - b) / 100, 2, "bar") + " (" + vu(abs, 0, "kPa") + " absolut)";
+  }
   var FORD_MODS = { "7E0": "Motorsteuergerät", "726": "Bordnetz-Steuergerät" };
   var FORD_DIDS = [
     ["7E0", "054B", "Ölwechsel-Restlaufzeit", avA, "%", 0],
     ["7E0", "DD01", "Kilometerstand (Motorsteuergerät)", avBE, "km", 0],
-    ["7E0", "1E12", "Gang (Getriebe)", avA, "", 0],
-    ["7E0", "03EC", "Klopfregelung", null],
-    ["7E0", "03E8", "Oktan-Anpassung", null],
-    ["7E0", "1440", "Ladedruck (Ford)", null],
-    ["7E0", "1310", "Öltemperatur (Ford)", null],
+    ["7E0", "033E", "Ladedruck Ist (vor der Drosselklappe)", avTip],
+    ["7E0", "0466", "Ladedruck Soll", avTip],
+    ["7E0", "0462", "Wastegate-Ansteuerung", function (a) { return a[0] * 100 / 128; }, "%", 0],
+    ["7E0", "03EC", "Klopfregelung (Zündwinkel zurückgenommen)", function (a) { return s16(a, 0) / 512; }, "°", 1],
+    ["7E0", "03E8", "Oktan-Lernwert", function (a) { return numDe(s16(a, 0) / 16384, 2) + " (−1 guter … +1 schlechter Sprit)"; }],
+    ["7E0", "0304", "Ladespannung Soll (Lichtmaschine)", function (a) { return u16(a, 0) * 0.000488; }, "V", 2],
+    ["7E0", "03CA", "Ladeluft-Temperatur (vermutet)", function (a) { return a[0] - 40; }, "°C", 0],
     ["726", "4028", "Batterie-Ladezustand", avA, "%", 0],
     ["726", "2813", "Reifendruck vorne links", avTpms, "bar", 2],
     ["726", "2814", "Reifendruck vorne rechts", avTpms, "bar", 2],
@@ -2271,16 +2278,31 @@ input[type=range]:disabled { opacity: 0.6; }
   }
 
   // ---- Suchlauf ----
-  function scanStart() {
-    if (!obd.active || !obdx.can11 || rec || obdxScanning()) return;
+  function scanList() {
     var list = [];
     SCAN_RANGES.forEach(function (r) { for (var d = r[1]; d <= r[2]; d++) list.push([r[0], hex4(d)]); });
-    obdx.scan = { run: true, list: list, i: 0, found: [], skip: {}, alive: {}, silent: {}, t0: Date.now(), msg: "" };
+    return list;
+  }
+  // Abgebrochener Suchlauf: an dieser Stelle geht es weiter (ältere Stände ohne Angabe: hinter dem letzten Fund)
+  function scanResumeAt(list) {
+    var f = obdx.found;
+    if (!f || f.complete) return 0;
+    if (f.next != null && f.total === list.length) return f.next;
+    var last = f.list[f.list.length - 1];
+    for (var i = 0; last && i < list.length; i++) if (list[i][0] === last.m && list[i][1] === last.d) return i + 1;
+    return 0;
+  }
+  function scanDonePct() { var l = scanList(); return obdx.found && obdx.found.complete ? 100 : Math.floor(scanResumeAt(l) / l.length * 100); }
+  function scanStart() {
+    if (!obd.active || !obdx.can11 || rec || obdxScanning()) return;
+    var list = scanList(), at = scanResumeAt(list);
+    var found = at ? obdx.found.list.map(function (f) { return { m: f.m, d: f.d, a: f.a, lock: f.lock, t: f.t }; }) : [];
+    obdx.scan = { run: true, list: list, i: at, i0: at, found: found, skip: {}, alive: {}, silent: {}, t0: Date.now(), msg: "" };
     avUI();
   }
   async function scanStep() {
     var s = obdx.scan;
-    if (rec && !s.stop) { s.stop = true; s.msg = "Suchlauf abgebrochen, weil eine Fahrt aufgenommen wird."; }
+    if (rec && !s.stop) { s.stop = true; s.msg = "Suchlauf unterbrochen, weil eine Fahrt aufgenommen wird. Du kannst ihn später fortsetzen."; }
     for (var k = 0; k < 6 && !s.stop; k++) {
       while (s.i < s.list.length && s.skip[s.list[s.i][0]]) s.i++;
       if (s.i >= s.list.length) break;
@@ -2307,12 +2329,12 @@ input[type=range]:disabled { opacity: 0.6; }
     if (obd.active) { try { await obdHdr("7DF"); } catch (e) {} }
     // Abgebrochen: einen vollständigen früheren Suchlauf nicht durch einen halben ersetzen
     if (done || (s.found.length && !(obdx.found && obdx.found.complete))) {
-      obdx.found = { at: Date.now(), complete: done, list: s.found.map(function (f) { return { m: f.m, d: f.d, a: f.a, lock: !!f.lock }; }) };
+      obdx.found = { at: Date.now(), complete: done, next: s.i, total: s.list.length, list: s.found.map(function (f) { return { m: f.m, d: f.d, a: f.a, lock: !!f.lock }; }) };
       try { localStorage.setItem(AV_SCAN_KEY, JSON.stringify(obdx.found)); } catch (e) {}
     }
     if (!s.msg) {
       var skipped = Object.keys(s.skip).map(function (m) { return (FORD_MODS[m] || m) + " " + s.skip[m]; });
-      s.msg = (done ? "Suchlauf fertig: " : "Suchlauf abgebrochen: ") + s.found.length + " Werte gefunden." + (skipped.length ? " (" + skipped.join(", ") + ")" : "");
+      s.msg = (done ? "Suchlauf fertig: " : "Suchlauf unterbrochen bei " + Math.floor(s.i / s.list.length * 100) + " %: ") + s.found.length + " Werte gefunden." + (done ? "" : " Du kannst ihn später fortsetzen.") + (skipped.length ? " (" + skipped.join(", ") + ")" : "");
     }
     avUI();
   }
@@ -2410,7 +2432,7 @@ input[type=range]:disabled { opacity: 0.6; }
           el.parentNode.hidden = !(st && st.a);
           if (!(st && st.a)) return;
           any = true;
-          avSet("f" + f[0] + f[1], f[3] ? avValText({ f: f[3], u: f[4], dec: f[5] }, st.a) : "Rohwert " + avBE(st.a) + " (" + hexBytes(st.a) + ")", now - st.t > 30000);
+          avSet("f" + f[0] + f[1], avFordText(f, st.a), now - st.t > 30000);
         });
         setText($("avFordNone"), any ? "" : obdx.fordPass && !obdx.fq.length ? "Keiner der bekannten Ford-Werte hat geantwortet. Der Suchlauf unten findet vielleicht andere." : "Frage Ford-Werte ab …");
       }
@@ -2427,14 +2449,15 @@ input[type=range]:disabled { opacity: 0.6; }
     var info = "";
     if (run) {
       var pct2 = Math.floor(s.i / s.list.length * 100), el = (Date.now() - s.t0) / 1000;
-      var left = s.i > 30 ? Math.max(0, el / s.i * (s.list.length - s.i)) : null;
+      var nd = s.i - (s.i0 || 0), left = nd > 30 ? Math.max(0, el / nd * (s.list.length - s.i)) : null;
       $("avProg").querySelector(".ri-bar i").style.width = pct2 + "%";
       setText($("avProg").querySelector(".ri-ptxt"), "Suche … " + pct2 + " % · " + s.found.length + " gefunden" + (left == null ? "" : left < 20 ? " · gleich fertig" : " · noch etwa " + Math.ceil(left / 60) + " Min."));
     } else if (s && s.msg) info = s.msg;
     else if (!obd.active) info = "";
     else if (obdx.init && !obdx.can11) info = "Der Suchlauf geht nur bei Autos mit CAN-Bus (11 Bit).";
     else if (rec) info = "Während einer Aufnahme nicht möglich.";
-    if (!run && !info && obdx.found) info = "Letzter Suchlauf: " + fmtDate(new Date(obdx.found.at)) + " " + fmtClock(new Date(obdx.found.at)).slice(0, 5) + ", " + obdx.found.list.length + " Werte gefunden.";
+    if (!run && !info && obdx.found) info = "Letzter Suchlauf: " + fmtDate(new Date(obdx.found.at)) + " " + fmtClock(new Date(obdx.found.at)).slice(0, 5) + ", " + obdx.found.list.length + " Werte gefunden" + (obdx.found.complete ? "." : ", unterbrochen bei " + scanDonePct() + " %.");
+    if (!run) $("avScan").textContent = obdx.found && !obdx.found.complete ? "Suchlauf fortsetzen" : obdx.found ? "Suchlauf neu starten" : "Suchlauf starten";
     setText($("avScanInfo"), info);
     var fd = $("avFound"), L = obdx.found ? obdx.found.list : [];
     fd.hidden = !L.length || run;
@@ -2444,12 +2467,20 @@ input[type=range]:disabled { opacity: 0.6; }
       if (box.childNodes.length !== L.length) {
         box.textContent = ""; L.forEach(function (it) { avRow(box, "s" + it.m + it.d, avFoundName(it), (FORD_MODS[it.m] || it.m) + " · 22 " + it.d); });
       }
-      L.forEach(function (it) { avSet("s" + it.m + it.d, it.lock ? "gesperrt" : it.a ? avBE(it.a.slice(0, 4)) + " (" + hexBytes(it.a) + ")" : "–", !it.t); });
+      L.forEach(function (it) { avSet("s" + it.m + it.d, avFoundText(it), !it.t); });
     }
   }
-  function avFoundName(it) {
-    for (var i = 0; i < FORD_DIDS.length; i++) if (FORD_DIDS[i][0] === it.m && FORD_DIDS[i][1] === it.d) return FORD_DIDS[i][2];
-    return "Speicherplatz " + it.d;
+  function avFordDef(m, d) {
+    for (var i = 0; i < FORD_DIDS.length; i++) if (FORD_DIDS[i][0] === m && FORD_DIDS[i][1] === d) return FORD_DIDS[i];
+    return null;
+  }
+  function avFordText(f, a) { return f[3] ? avValText({ f: f[3], u: f[4], dec: f[5] }, a) : "Rohwert " + avBE(a); }
+  function avFoundName(it) { var f = avFordDef(it.m, it.d); return f ? f[2] : "Speicherplatz " + it.d; }
+  function avFoundText(it) {
+    if (it.lock) return "gesperrt";
+    if (!it.a) return "–";
+    var f = avFordDef(it.m, it.d);
+    return (f ? avFordText(f, it.a) : avBE(it.a.slice(0, 4))) + " (" + hexBytes(it.a) + ")";
   }
   function avOpen(open) {
     obdx.open = open;
@@ -2483,7 +2514,7 @@ input[type=range]:disabled { opacity: 0.6; }
         L.push("Ford-Werte (Modus 22):");
         FORD_DIDS.forEach(function (f) {
           var st = obdx.ford[f[0] + f[1]];
-          L.push(f[0] + " 22 " + f[1] + "  " + f[2] + ": " + (st && st.a ? (f[3] ? avValText({ f: f[3], u: f[4], dec: f[5] }, st.a) : "Rohwert " + avBE(st.a)) + "  [" + hexBytes(st.a) + "]" : st ? "keine Antwort" : "noch nicht gelesen"));
+          L.push(f[0] + " 22 " + f[1] + "  " + f[2] + ": " + (st && st.a ? avFordText(f, st.a) + "  [" + hexBytes(st.a) + "]" : st ? "keine Antwort" : "noch nicht gelesen"));
         });
       }
     }
@@ -2496,8 +2527,11 @@ input[type=range]:disabled { opacity: 0.6; }
     }
     if (obdx.found) {
       L.push("");
-      L.push("Suchlauf " + fmtDate(new Date(obdx.found.at)) + " " + fmtClock(new Date(obdx.found.at)) + (obdx.found.complete ? "" : " (abgebrochen)") + ": " + obdx.found.list.length + " Werte");
-      obdx.found.list.forEach(function (it) { L.push(it.m + " 22 " + it.d + "  " + (it.lock ? "gesperrt" : it.a ? hexBytes(it.a) + "  (" + avBE(it.a.slice(0, 4)) + ")" : "–")); });
+      L.push("Suchlauf " + fmtDate(new Date(obdx.found.at)) + " " + fmtClock(new Date(obdx.found.at)) + (obdx.found.complete ? "" : " (unterbrochen bei " + scanDonePct() + " %)") + ": " + obdx.found.list.length + " Werte");
+      obdx.found.list.forEach(function (it) {
+        var f = avFordDef(it.m, it.d);
+        L.push(it.m + " 22 " + it.d + "  " + (it.lock ? "gesperrt" : !it.a ? "–" : f ? f[2] + ": " + avFordText(f, it.a) + "  [" + hexBytes(it.a) + "]" : hexBytes(it.a) + "  (" + avBE(it.a.slice(0, 4)) + ")"));
+      });
     }
     return L.join("\r\n").replace(/\u00a0/g, " ") + "\r\n";
   }

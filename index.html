@@ -468,6 +468,12 @@ input[type=range]:disabled { opacity: 0.6; }
           <p class="allv-note" id="avScanInfo"></p>
           <details id="avFound" hidden><summary>Gefundene Werte (<span>0</span>)</summary><div class="av-found"></div></details>
         </div>
+        <div class="avg">
+          <h4>Beobachtung: gefundene Werte beim Fahren mitschreiben</h4>
+          <p class="allv-note">Liest alle gefundenen Werte immer wieder (jeweils etwa eine Minute lang): gleich zu Beginn, alle 3 Minuten und jedes Mal, wenn der Motor an- oder ausgeht. Daran sehe ich, welcher Wert was bedeutet, zum Beispiel der Ölstand. Am besten vor dem Starten bei eingeschalteter Zündung beginnen und nach dem Abstellen die Zündung noch 4 Minuten an lassen. Läuft auch in den anderen Tabs weiter, höchstens 90 Minuten.</p>
+          <button id="avWatch" type="button">Beobachtung starten</button>
+          <p class="allv-note" id="avWatchInfo"></p>
+        </div>
         <div class="row allv-share"><button id="avShare" type="button">Liste teilen …</button></div>
         <p class="allv-note">Mit „Liste teilen“ kannst du mir alle Werte schicken, dann kann ich unbekannte Werte zuordnen.</p>
       </div>
@@ -539,7 +545,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-08-5";
+  var APP_VERSION = "2026-12-09-1";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -1374,7 +1380,7 @@ input[type=range]:disabled { opacity: 0.6; }
           // Dazwischen ein Wert für Tempo und Live-Daten, der gerade fällig ist
           var dk = dashPick(performance.now());
           // Liste „Alle Werte“ offen oder Suchlauf: freien Platz dafür nutzen (Suchlauf fast jeden)
-          if (obdxWant() && (obdxScanning() ? !(dk && n % 6 === 5) : n % 4 === 1 || !dk)) {
+          if (obdxWant() && (obdxBusy() ? !(dk && n % 6 === 5) : n % 4 === 1 || !dk)) {
             try { await obdExtra(); } catch (e) {
               if ((e && e.name === "NetworkError") || !(obd.dev && obd.dev.gatt && obd.dev.gatt.connected)) throw e;
               obdx.err = String(e && e.message || e);   // Fehler in der Liste: Verbindung nicht abbrechen
@@ -2211,7 +2217,7 @@ input[type=range]:disabled { opacity: 0.6; }
     ["7E0", "03EC", "Klopfregelung (Zündwinkel zurückgenommen)", function (a) { return s16(a, 0) / 512; }, "°", 1],
     ["7E0", "03E8", "Oktan-Lernwert", function (a) { return numDe(s16(a, 0) / 16384, 2) + " (−1 guter … +1 schlechter Sprit)"; }],
     ["7E0", "0304", "Ladespannung Soll (Lichtmaschine)", function (a) { return u16(a, 0) * 0.000488; }, "V", 2],
-    ["7E0", "03CA", "Ladeluft-Temperatur (vermutet)", function (a) { return a[0] - 40; }, "°C", 0],
+    ["7E0", "03CA", "Ladeluft-Temperatur", function (a) { return a[0] - 40; }, "°C", 0],
     ["726", "4028", "Batterie-Ladezustand", avA, "%", 0],
     ["726", "2813", "Reifendruck vorne links", avTpms, "bar", 2],
     ["726", "2814", "Reifendruck vorne rechts", avTpms, "bar", 2],
@@ -2228,19 +2234,26 @@ input[type=range]:disabled { opacity: 0.6; }
   var obdx = {
     open: false, init: false, proto: "", can: false, can11: false, hdr: "7DF", cra: false, tick: 0,
     vals: {}, order: [], qi: 0, dtc: null, dtcAt: 0, ford: {}, fq: [], fordAt: 0, fordPass: false,
-    scan: null, found: null, foundOpen: false, fi: 0, builtKey: null
+    scan: null, found: null, foundOpen: false, fi: 0, builtKey: null, watch: null
   };
   try {
     var fsv = JSON.parse(localStorage.getItem(AV_SCAN_KEY));
     if (fsv && Array.isArray(fsv.list)) obdx.found = fsv;
   } catch (e) {}
+  var WATCH_KEY = "motorsound.fordWatch", WATCH_EVERY = 180000, WATCH_GAP = 60000, WATCH_MAX = 30, WATCH_LEN = 5400000;
+  try {
+    var wsv = JSON.parse(localStorage.getItem(WATCH_KEY));
+    if (wsv && Array.isArray(wsv.snaps)) obdx.watch = { run: false, t0: wsv.t0, snaps: wsv.snaps, msg: "" };
+  } catch (e) {}
   // Nach jedem (Neu-)Verbinden: der Adapter wurde mit ATZ zurückgesetzt. Ein laufender Suchlauf macht weiter.
   function obdxReset() {
     obdx.init = false; obdx.hdr = "7DF"; obdx.cra = false; obdx.vals = {}; obdx.qi = 0; obdx.dtc = null; obdx.dtcAt = 0;
     obdx.ford = {}; obdx.fq = []; obdx.fordAt = 0; obdx.fordPass = false; obdx.builtKey = null;
+    if (obdx.watch) obdx.watch.cur = null;   // halbe Momentaufnahme verwerfen
   }
   function obdxScanning() { return !!(obdx.scan && obdx.scan.run); }
-  function obdxWant() { return obd.active && (obdxScanning() || (obdx.open && curView === "obd" && !document.hidden)); }
+  function obdxWant() { return obd.active && (obdxScanning() || watchBusy() || (obdx.open && curView === "obd" && !document.hidden)); }
+  function obdxBusy() { return obdxScanning() || watchBusy(); }   // Suchlauf oder Momentaufnahme: freien Platz fast immer nutzen
 
   // Antwort ohne Leerzeichen: bei mehrteiligen CAN-Antworten Längenangabe und Zeilennummern entfernen
   function obdClean(r) {
@@ -2287,6 +2300,7 @@ input[type=range]:disabled { opacity: 0.6; }
   async function obdExtra() {
     if (!obdx.init) return obdxInit();
     if (obdxScanning()) return scanStep();
+    if (watchBusy()) return watchStep();
     if (!obdx.open) return;
     if (Date.now() >= obdx.dtcAt) return avDtcStep();
     if (obdx.can11 && (obdx.fq.length || Date.now() >= obdx.fordAt) && await avFordStep()) return;
@@ -2381,7 +2395,7 @@ input[type=range]:disabled { opacity: 0.6; }
   }
   function scanDonePct() { var l = scanList(); return obdx.found && obdx.found.complete ? 100 : Math.floor(scanResumeAt(l) / l.length * 100); }
   function scanStart() {
-    if (!obd.active || !obdx.can11 || rec || obdxScanning()) return;
+    if (!obd.active || !obdx.can11 || rec || obdxScanning() || obdxWatching()) return;
     var list = scanList(), at = scanResumeAt(list);
     var found = at ? obdx.found.list.map(function (f) { return { m: f.m, d: f.d, a: f.a, lock: f.lock, t: f.t }; }) : [];
     obdx.scan = { run: true, list: list, i: at, i0: at, found: found, skip: {}, alive: {}, silent: {}, t0: Date.now(), msg: "" };
@@ -2424,6 +2438,102 @@ input[type=range]:disabled { opacity: 0.6; }
       s.msg = (done ? "Suchlauf fertig: " : "Suchlauf unterbrochen bei " + Math.floor(s.i / s.list.length * 100) + " %: ") + s.found.length + " Werte gefunden." + (done ? "" : " Du kannst ihn später fortsetzen.") + (skipped.length ? " (" + skipped.join(", ") + ")" : "");
     }
     avUI();
+  }
+
+  /* ---- Beobachtung: gefundene Werte immer wieder lesen ----
+     Eine Momentaufnahme liest alle gefundenen Speicherplätze einmal (dauert etwa eine halbe Minute) und merkt sich dazu
+     Motorzustand, Drehzahl, Tempo, Kühlmittel, Öltemperatur und Laufzeit. Aufnahmen: zu Beginn, alle 3 Minuten und wenn der
+     Motor an- oder ausgeht (auch Start-Stopp, höchstens einmal pro Minute). Im Bericht stehen die Werte, die sich ändern,
+     nebeneinander – so lassen sich Ölstand, Spannungen, Temperaturen usw. zuordnen. */
+  function obdxWatching() { return !!(obdx.watch && obdx.watch.run); }
+  function hexC(a) { return a.map(function (b) { return (b < 16 ? "0" : "") + b.toString(16).toUpperCase(); }).join(""); }
+  function watchSave() {
+    var w = obdx.watch;
+    try { localStorage.setItem(WATCH_KEY, JSON.stringify({ t0: w.t0, snaps: w.snaps })); } catch (e) {}
+  }
+  function watchStart() {
+    if (!obd.active || !obdx.can11 || obdxScanning() || obdxWatching() || !obdx.found || !obdx.found.list.length) return;
+    obdx.watch = { run: true, t0: Date.now(), until: Date.now() + WATCH_LEN, snaps: [], cur: null, nextAt: 0, last: 0, off: null, cand: null, msg: "" };
+    watchSave(); avUI();
+  }
+  function watchStop(msg) {
+    var w = obdx.watch;
+    if (!w || !w.run) return;
+    w.run = false; w.cur = null;
+    w.msg = msg || "Beobachtung beendet: " + w.snaps.length + " Momentaufnahme" + (w.snaps.length === 1 ? "" : "n") + ". Mit „Liste teilen“ kannst du sie mir schicken.";
+    watchSave(); avUI();
+  }
+  // Ist gerade eine Momentaufnahme dran (oder läuft eine)? Merkt sich nebenbei, ob der Motor an- oder ausgegangen ist.
+  function watchBusy() {
+    var w = obdx.watch;
+    if (!w || !w.run || !obd.active) return false;
+    if (!obdx.init) return true;   // nach dem Verbinden: erst den Adapter einrichten
+    if (!obdx.can11 || !obdx.found) return false;
+    var now = Date.now();
+    if (!w.cur && (now > w.until || w.snaps.length >= WATCH_MAX)) { watchStop(); return false; }
+    if (obd.miss >= 2) { w.cur = null; return false; }   // Zündung aus: Steuergeräte schlafen
+    var off = obdEngineOff(performance.now());
+    if (w.off == null) w.off = off;
+    else if (off !== w.off) {
+      if (w.cand !== off) { w.cand = off; w.candT = now; }
+      else if (now - w.candT >= 6000) { w.off = off; w.cand = null; w.nextAt = Math.max(now, w.last + WATCH_GAP); }
+    } else w.cand = null;
+    return !!w.cur || now >= w.nextAt;
+  }
+  async function obd01(pid, n) { return obdBytes(obdClean(await obdSend("01" + pid + obd.suffix, 1000)), "41" + pid, n); }
+  async function watchStep() {
+    var w = obdx.watch, L = obdx.found.list;
+    if (!w.cur) {
+      w.last = Date.now(); w.nextAt = w.last + WATCH_EVERY;
+      var m = { t: w.last, off: obdEngineOff(performance.now()), rpm: Math.round(obd.rpm), v: sigVal("speed") }, a;
+      if (await obdHdr("7DF")) {
+        if ((a = await obd01("05", 1))) m.cool = a[0] - 40;
+        if ((a = await obd01("5C", 1))) m.oil = a[0] - 40;
+        if ((a = await obd01("1F", 2))) m.run = a[0] * 256 + a[1];
+      }
+      w.cur = { i: 0, m: m, v: {} };
+      return;
+    }
+    var c = w.cur;
+    for (var k = 0; k < 6 && c.i < L.length && w.cur === c; k++) {
+      var it = L[c.i];
+      c.i++;
+      if (it.lock || !await obdHdr(it.m)) continue;
+      var a2 = obdBytes(obdClean(await obdSend("22" + it.d, 800)), "62" + it.d, 0);
+      if (a2) { c.v[it.m + it.d] = hexC(a2); it.a = a2; it.t = Date.now(); }
+    }
+    if (obdx.hdr !== "7E0") await obdHdr("7DF");
+    if (w.cur !== c || c.i < L.length) return;
+    w.cur = null;
+    w.snaps.push({ m: c.m, v: c.v });
+    watchSave();
+    if (w.snaps.length >= WATCH_MAX || Date.now() > w.until) watchStop();
+  }
+  function watchReport(L) {
+    var w = obdx.watch, S = w.snaps;
+    L.push("");
+    L.push("Beobachtung ab " + fmtDate(new Date(w.t0)) + " " + fmtClock(new Date(w.t0)).slice(0, 5) + (w.run ? " (läuft noch)" : "") + ": " + S.length + " Momentaufnahme" + (S.length === 1 ? "" : "n"));
+    S.forEach(function (s, i) {
+      var m = s.m, p = [m.off ? "Motor aus" : "Motor an, " + m.rpm + " U/min"];
+      if (m.v != null) p.push(m.v + " km/h");
+      if (m.cool != null) p.push("Kühlmittel " + m.cool + " °C");
+      if (m.oil != null) p.push("Öl " + m.oil + " °C");
+      if (m.run != null) p.push("Laufzeit " + fmtDur(m.run * 1000));
+      L.push("#" + (i + 1) + "  " + fmtClock(new Date(m.t)) + "  " + p.join(" · "));
+    });
+    if (S.length < 2) return;
+    var same = 0, ch = [];
+    (obdx.found ? obdx.found.list : []).forEach(function (it) {
+      if (it.lock) return;
+      var key = it.m + it.d, vals = S.map(function (s) { return s.v[key] || "–"; }), seen = vals.filter(function (x) { return x !== "–"; });
+      if (!seen.length) return;
+      if (seen.every(function (x) { return x === seen[0]; })) { same++; return; }
+      var f = avFordDef(it.m, it.d);
+      ch.push(it.m + " 22 " + it.d + "  " + (f ? f[2] + ": " : "") + vals.join(" "));
+    });
+    L.push("Geändert (" + ch.length + " Werte, roh in Hex, #1 bis #" + S.length + "):");
+    ch.forEach(function (x) { L.push(x); });
+    L.push("Unverändert: " + same + " Werte.");
   }
 
   // ---- Anzeige der Liste ----
@@ -2531,7 +2641,7 @@ input[type=range]:disabled { opacity: 0.6; }
     if (!$("avScan")) return;
     var s = obdx.scan, run = obdxScanning();
     $("avScan").hidden = run;
-    $("avScan").disabled = !obd.active || !obdx.can11 || !!rec;
+    $("avScan").disabled = !obd.active || !obdx.can11 || !!rec || obdxWatching();
     $("avProg").hidden = !run;
     var info = "";
     if (run) {
@@ -2546,6 +2656,18 @@ input[type=range]:disabled { opacity: 0.6; }
     if (!run && !info && obdx.found) info = "Letzter Suchlauf: " + fmtDate(new Date(obdx.found.at)) + " " + fmtClock(new Date(obdx.found.at)).slice(0, 5) + ", " + obdx.found.list.length + " Werte gefunden" + (obdx.found.complete ? "." : ", unterbrochen bei " + scanDonePct() + " %.");
     if (!run) $("avScan").textContent = obdx.found && !obdx.found.complete ? "Suchlauf fortsetzen" : obdx.found ? "Suchlauf neu starten" : "Suchlauf starten";
     setText($("avScanInfo"), info);
+    var w = obdx.watch, wr = obdxWatching(), wn = w ? w.snaps.length : 0, wi = "";
+    $("avWatch").textContent = wr ? "Beobachtung beenden" : "Beobachtung starten";
+    $("avWatch").disabled = !wr && (!obd.active || !obdx.can11 || run || !obdx.found || !obdx.found.list.length);
+    if (wr) {
+      wi = "Beobachtung läuft: " + wn + " Momentaufnahme" + (wn === 1 ? "" : "n");
+      if (w.cur) wi += " · liest gerade (" + Math.floor(w.cur.i / Math.max(1, obdx.found.list.length) * 100) + " %)";
+      else if (!obd.active || obd.miss >= 2) wi += " · wartet, bis die Zündung an und der Adapter verbunden ist";
+      else wi += " · nächste in " + Math.max(1, Math.ceil((w.nextAt - Date.now()) / 60000)) + " Min.";
+    } else if (w && w.msg) wi = w.msg;
+    else if (wn) wi = "Letzte Beobachtung: " + fmtDate(new Date(w.t0)) + " " + fmtClock(new Date(w.t0)).slice(0, 5) + ", " + wn + " Momentaufnahme" + (wn === 1 ? "" : "n") + ".";
+    else if (!obdx.found || !obdx.found.list.length) wi = "Geht, sobald ein Suchlauf Werte gefunden hat.";
+    setText($("avWatchInfo"), wi);
     var fd = $("avFound"), L = obdx.found ? obdx.found.list : [];
     fd.hidden = !L.length || run;
     setText(fd.querySelector("summary span"), String(L.length));
@@ -2620,6 +2742,7 @@ input[type=range]:disabled { opacity: 0.6; }
         L.push(it.m + " 22 " + it.d + "  " + (it.lock ? "gesperrt" : !it.a ? "–" : f ? f[2] + ": " + avFordText(f, it.a) + "  [" + hexBytes(it.a) + "]" : hexBytes(it.a) + "  (" + avBE(it.a.slice(0, 4)) + ")"));
       });
     }
+    if (obdx.watch && (obdx.watch.run || obdx.watch.snaps.length)) watchReport(L);
     return L.join("\r\n").replace(/\u00a0/g, " ") + "\r\n";
   }
   function avShare() {
@@ -2646,6 +2769,7 @@ input[type=range]:disabled { opacity: 0.6; }
     if (!obd.active) scanEnd();
   });
   $("avShare").addEventListener("click", avShare);
+  $("avWatch").addEventListener("click", function () { if (obdxWatching()) watchStop(); else watchStart(); });
   $("avFound").addEventListener("toggle", function () { obdx.foundOpen = this.open; avUI(); });
 
   // ---- Werte für die Anzeige ----

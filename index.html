@@ -224,7 +224,7 @@ button.danger { background: var(--hot); border-color: var(--hot); color: var(--o
 .tile { position: relative; aspect-ratio: 1 / 1; background: var(--panel); border-radius: 18px; overflow: hidden; container-type: inline-size; }
 .tile > svg.gauge { display: block; width: 100%; height: 100%; }
 .g-track { fill: none; stroke: var(--track); stroke-width: 8; stroke-linecap: round; }
-.g-fill { fill: none; stroke: url(#dashGrad); stroke-width: 8; stroke-linecap: round; transition: stroke-dasharray 0.3s ease-out; }
+.g-fill { fill: none; stroke: url(#dashGrad); stroke-width: 8; stroke-linecap: round; }
 .g-fill.hot { stroke: var(--hot); }
 .g-tick { stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; }
 .g-tick.red { stroke: var(--hot); }
@@ -256,7 +256,7 @@ button.danger { background: var(--hot); border-color: var(--hot); color: var(--o
 .tg-row b { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 700; font-size: 18px; font-size: 11cqw; font-variant-numeric: tabular-nums; }
 .tg-row .u { color: var(--muted); font-size: 11px; font-size: 7cqw; margin-left: 3px; }
 .tg-bar { grid-column: 1 / -1; height: 4px; height: 2.6cqw; background: var(--track); border-radius: 99px; overflow: hidden; margin-top: 2px; }
-.tg-bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width 0.3s ease-out; }
+.tg-bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; }
 /* Übersicht: alle Anzeigen auf einem Bildschirm, ohne Scrollen (im Querformat von selbst).
    Die App rechnet Spalten, Zeilen und die Kachelgröße aus: --c, --r, --g (Abstand) und --u (1 % der Kachel). */
 .land-bar { display: none; }
@@ -545,7 +545,7 @@ input[type=range]:disabled { opacity: 0.6; }
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   // Bei jeder Änderung hochzählen: Die App vergleicht das mit der Version auf dem Server
-  var APP_VERSION = "2026-12-09-1";
+  var APP_VERSION = "2026-12-09-2";
   var MAX_RPM = 7000;
 
   var state = { rpm: 800, load: 0.1 };
@@ -1211,7 +1211,7 @@ input[type=range]:disabled { opacity: 0.6; }
       }
     }
     prevLoad = target.load;
-    if (curView === "live" && now >= dashNext) { dashNext = now + 250; dashRender(now); }
+    if (curView === "live") dashRender(now);   // jedes Bild (60 pro Sekunde): Zeiger und Zahlen gleiten
     if (curView === "obd" && obdx.open && now >= avNext) { avNext = now + 500; avRender(); }
     updateSamples(dt);
     updateUI();
@@ -1227,7 +1227,7 @@ input[type=range]:disabled { opacity: 0.6; }
     active: false, dev: null, wch: null, nch: null, useNoResp: false,
     buf: "", waiter: null, suffix: "1",
     rpm: 0, speed: 0, load: 0.05, gasPid: null, gMin: 0, gSpan: 70,
-    hist: [], slope: 0, lastT: 0, count: 0, countPrev: 0, rate: 0, nextShow: 0,
+    hist: [], slope: 0, lastT: 0, count: 0, countPrev: 0, rate: 0, nv: 0, nvPrev: 0, rpmRate: 0, nextShow: 0,
     miss: 0, offline: false, rpm0: 0, wake: null,
     // Automatisch verbinden: known = gemerkter Adapter, auto = Verbindungsversuche laufen,
     // gen = Zähler, mit dem alte Versuche merken, dass sie abgebrochen wurden
@@ -1319,12 +1319,49 @@ input[type=range]:disabled { opacity: 0.6; }
         break;
       }
     }
+    // Gaspedal zusammen mit Motorlast, Saugrohrdruck und Drosselklappe in einer Anfrage (passt in eine CAN-Nachricht):
+    // diese Werte kommen dann so oft wie das Gaspedal statt nur ab und zu
+    obd.grp = null; obd.grpBad = 0;
+    if (obd.gasPid && obd.sup) {
+      var gp = obd.gasPid.slice(2), cand = [gp];
+      ["04", "0B", "11"].forEach(function (x) { if (x !== gp && obd.sup[x] && cand.length < 3) cand.push(x); });
+      if (cand.length > 1) {
+        var gr = obdParse01(await send("01" + cand.join("") + obd.suffix, 1500));
+        if (cand.every(function (x) { return gr[x]; })) obd.grp = cand;
+      }
+    }
+  }
+  // Werte aus der Gaspedal-Gruppe: welche Live-Anzeige sie füllen
+  var GRP_SIG = { "04": "load", "0B": "map", "11": "throttle" };
+  async function obdGas() {
+    var g = obd.grp, gp = obd.gasPid.slice(2), now = performance.now();
+    var r = await obdSend((g ? "01" + g.join("") : obd.gasPid) + obd.suffix, 1000), pv = obdParse01(r);
+    if (g && !g.every(function (x) { return pv[x]; })) {   // gemeinsame Abfrage unvollständig: nach zwei Fehlern einzeln weiter
+      if (++obd.grpBad >= 2) obd.grp = null;
+      if (!pv[gp]) pv = obdParse01(await obdSend(obd.gasPid + obd.suffix, 1000));
+    } else if (g) obd.grpBad = 0;
+    var a = pv[gp];
+    if (a) {
+      var v = a[0] / 255 * 100;
+      obd.gMin = Math.min(obd.gMin, v);
+      obd.load = clamp01((v - obd.gMin) / obd.gSpan);
+      if (GAS_SIG[obd.gasPid]) sigSet(GAS_SIG[obd.gasPid], v);
+      obd.nv++;
+    }
+    (g || []).forEach(function (x) {
+      var k = GRP_SIG[x], p = SIG_PIDS[k];
+      if (x === gp || !k || !pv[x]) return;
+      p.last = now; p.fail = 0;
+      sigSet(k, p.f(pv[x]));
+      obd.nv++;
+    });
   }
 
   function obdPushRpm(v) {
     var now = performance.now();
     obd.hist.push({ t: now, r: v });
-    if (obd.hist.length > 8) obd.hist.shift();
+    // Verlauf der letzten 0,4 s (nicht eine feste Anzahl): so gibt es auch bei schnellen Adaptern einen Vergleichswert
+    while (obd.hist.length > 2 && (now - obd.hist[1].t > 400 || obd.hist.length > 64)) obd.hist.shift();
     var ref = null;
     for (var i = obd.hist.length - 1; i >= 0; i--) {
       if (now - obd.hist[i].t >= 90) { ref = obd.hist[i]; break; }
@@ -1337,9 +1374,10 @@ input[type=range]:disabled { opacity: 0.6; }
   }
 
   // Antwort auf eine Abfrage mit mehreren Werten, z. B. „410C1AF80D32“ → { "0C": [26, 248], "0D": [50] }
-  var PID_LEN = { "0C": 2, "0D": 1 };
+  var PID_LEN = { "0C": 2, "0D": 1, "04": 1, "0B": 1, "11": 1, "49": 1, "5A": 1 };
+  var PID_RE = new RegExp("41(" + Object.keys(PID_LEN).join("|") + ")");
   function obdParse01(r) {
-    var out = {}, p = (r || "").search(/41(0C|0D)/);
+    var out = {}, p = (r || "").search(PID_RE);
     if (p < 0) return out;
     p += 2;
     while (p + 2 <= r.length) {
@@ -1364,19 +1402,12 @@ input[type=range]:disabled { opacity: 0.6; }
         }
         obd.raw = r;
         // Keine Drehzahl (z. B. NO DATA, weil die Zündung aus ist): mitzählen
-        if (pv["0C"]) { obdPushRpm((pv["0C"][0] * 256 + pv["0C"][1]) / 4); obd.miss = 0; }
+        if (pv["0C"]) { obdPushRpm((pv["0C"][0] * 256 + pv["0C"][1]) / 4); obd.miss = 0; obd.nv++; }
         else obd.miss++;
-        if (pv["0D"]) { sp.last = performance.now(); sp.fail = 0; sigSet("speed", pv["0D"][0]); }
-        if (obd.gasPid && n % 2 === 0) {
-          var gr = await obdSend(obd.gasPid + obd.suffix, 1000);
-          var gm = gr.match(new RegExp("41" + obd.gasPid.slice(2) + "([0-9A-F]{2})"));
-          if (gm) {
-            var v = parseInt(gm[1], 16) / 255 * 100;
-            obd.gMin = Math.min(obd.gMin, v);
-            obd.load = clamp01((v - obd.gMin) / obd.gSpan);
-            if (GAS_SIG[obd.gasPid]) sigSet(GAS_SIG[obd.gasPid], v);
-          }
-        } else {
+        if (pv["0D"]) { sp.last = performance.now(); sp.fail = 0; sigSet("speed", pv["0D"][0]); obd.nv++; }
+        // Gaspedal (mit Gruppe) bei jeder Runde, sonst jede zweite; dazwischen der freie Platz für die übrigen Werte
+        if (obd.gasPid && (n % 2 === 0 || (obd.grp && !obdxBusy()))) await obdGas();
+        if (!obd.gasPid || n % 2 === 1) {
           // Dazwischen ein Wert für Tempo und Live-Daten, der gerade fällig ist
           var dk = dashPick(performance.now());
           // Liste „Alle Werte“ offen oder Suchlauf: freien Platz dafür nutzen (Suchlauf fast jeden)
@@ -1444,8 +1475,10 @@ input[type=range]:disabled { opacity: 0.6; }
       $("obdRaw").textContent = (obd.raw || "keine").slice(0, 24);
       $("obdSpeed").textContent = obd.speed + " km/h";
       $("obdGas").textContent = Math.round(obd.load * 100) + " %";
-      obd.rate = (obd.count - obd.countPrev) * 2;
+      obd.rpmRate = (obd.count - obd.countPrev) * 2;   // Drehzahl-Messungen pro Sekunde
       obd.countPrev = obd.count;
+      obd.rate = (obd.nv - obd.nvPrev) * 2;           // alle Messwerte pro Sekunde
+      obd.nvPrev = obd.nv;
       $("obdRate").textContent = obd.rate + " Werte/s";
     }
   }
@@ -1558,7 +1591,7 @@ input[type=range]:disabled { opacity: 0.6; }
 
   function obdStart(dev) {
     stopDemo();
-    obd.rpm = obd.rpm0 || 0; obd.slope = 0; obd.hist = []; obd.count = 0; obd.countPrev = 0; obd.lastT = performance.now();
+    obd.rpm = obd.rpm0 || 0; obd.slope = 0; obd.hist = []; obd.count = 0; obd.countPrev = 0; obd.nv = 0; obd.nvPrev = 0; obd.lastT = performance.now();
     obd.miss = 0;
     obd.auto = false;
     obd.offline = false;
@@ -1797,7 +1830,7 @@ input[type=range]:disabled { opacity: 0.6; }
   // Anzeigen in der Reihenfolge auf der Seite
   var DASH = [
     { id: "speed", type: "gauge", label: "Geschwindigkeit", unit: "km/h", min: 0, max: 240, src: "speed" },
-    { id: "rpm", type: "gauge", label: "Drehzahl", unit: "U/min", min: 0, max: 7000, red: 6000, src: "rpm" },
+    { id: "rpm", type: "gauge", label: "Drehzahl", unit: "U/min", min: 0, max: 7000, red: 6000, step: 10, src: "rpm" },
     { id: "gear", type: "num", label: "Gang", unit: "", src: "gear" },
     { id: "load", type: "gauge", label: "Motorlast", unit: "%", min: 0, max: 100, src: "load" },
     { id: "throttle", type: "gauge", label: "Drosselklappe", unit: "%", min: 0, max: 100, src: "throttle" },
@@ -1873,7 +1906,7 @@ input[type=range]:disabled { opacity: 0.6; }
     var mult = (curView === "live" || rec) && !document.hidden ? 1 : 4, best = null, bestR = 1;   // Aufnahme: alles zügig
     for (var k in dashNeed) {
       var p = SIG_PIDS[k];
-      if (!p || p.na || !sigSupported(p) || (p.pid && "01" + p.pid === obd.gasPid)) continue;
+      if (!p || p.na || !sigSupported(p) || (p.pid && ("01" + p.pid === obd.gasPid || (obd.grp && obd.grp.indexOf(p.pid) >= 0)))) continue;
       var r = (now - p.last) / (p.every * mult);
       if (r >= bestR) { bestR = r; best = k; }
     }
@@ -1884,7 +1917,7 @@ input[type=range]:disabled { opacity: 0.6; }
     p.last = performance.now();
     if (p.at) {
       var t = await obdSend(p.at, 1000), mv = t.match(/(\d{1,2}(?:[.,]\d+)?)V/i);
-      if (mv) sigSet(k, parseFloat(mv[1].replace(",", ".")));
+      if (mv) { sigSet(k, parseFloat(mv[1].replace(",", "."))); obd.nv++; }
       return;
     }
     var r = await obdSend("01" + p.pid + obd.suffix, 1000);
@@ -1894,6 +1927,7 @@ input[type=range]:disabled { opacity: 0.6; }
       for (var i = 0; i < p.n; i++) a.push(parseInt(m[1].substr(i * 2, 2), 16));
       p.fail = 0;
       sigSet(k, p.f(a));
+      obd.nv++;
     } else if (obd.miss === 0 && ++p.fail >= 3) {
       p.na = true;   // Das Auto antwortet, kennt diesen Wert aber nicht
     }
@@ -2707,6 +2741,9 @@ input[type=range]:disabled { opacity: 0.6; }
     if (!obd.active || !obdx.init) L.push("Nicht verbunden.");
     else {
       L.push("Verbindung: " + (AV_PROTO[obdx.proto] || obdx.proto || "unbekannt"));
+      var GN = { "04": "Motorlast", "0B": "Saugrohrdruck", "11": "Drosselklappe", "49": "Gaspedal", "5A": "Gaspedal" };
+      L.push("Abfrage: " + obd.rate + " Werte/s, davon Drehzahl " + obd.rpmRate + "/s · zusammen gefragt: Drehzahl + Tempo: " + (obd.multi ? "ja" : "nein") +
+        " · " + (obd.grp ? obd.grp.map(function (x) { return GN[x] || x; }).join(" + ") + ": ja" : "Gaspedal-Gruppe: nein"));
       var gv = gearVal();
       L.push("Gang (berechnet): " + (gv ? gv : "–") + " · gelernt (km/h je 1000 U/min): " + gear.c.map(function (x) { return numDe(x, 1); }).join(" / "));
       var dt = obdx.dtc || {};
@@ -2816,6 +2853,7 @@ input[type=range]:disabled { opacity: 0.6; }
       return (h ? h + ":" + pad2(mi) : mi) + ":" + pad2(s % 60);
     }
     if (d.unit === "km") return Math.round(v).toLocaleString("de-DE");
+    if (d.step) v = Math.round(v / d.step) * d.step;
     var dec = d.dec || 0, x = +v.toFixed(dec);
     if (x === 0) x = 0;   // kein „-0“
     return x.toFixed(dec).replace(".", ",");
@@ -2923,28 +2961,46 @@ input[type=range]:disabled { opacity: 0.6; }
     setText($("dashState"), s);
   }
 
+  /* Anzeige mit 60 Bildern pro Sekunde: Die Messwerte kommen nur einige Male pro Sekunde (so schnell antwortet das Auto
+     über Bluetooth). Dazwischen gleiten Zeiger und Zahlen wie bei einem echten Instrument zum neuen Wert (Zeitkonstante 0,1 s).
+     Die Drehzahl kommt fertig geglättet und vorausberechnet vom Motorklang. Langsame Werte (Temperaturen, Tank) springen. */
+  var DASH_GLIDE = { speed: 1, load: 1, throttle: 1, pedal: 1, map: 1, boost: 1, maf: 1, lph: 1, l100: 1 };
+  var dashDisp = {}, dashFrameT = 0;
+  function dispVal(src, now, dt) {
+    var v = srcVal(src);
+    if (typeof v !== "number") { delete dashDisp[src]; return v; }
+    if (src === "rpm") return engineOff ? Math.max(0, Math.min(v, state.rpm)) : state.rpm;
+    if (!DASH_GLIDE[src]) return v;
+    var g = dashDisp[src];
+    if (!g || dt > 0.5) g = dashDisp[src] = { v: v, t: now };
+    else if (g.t !== now) { g.v += (v - g.v) * (1 - Math.exp(-dt / 0.1)); g.t = now; }
+    return Math.abs(g.v - v) < 1e-3 ? v : g.v;
+  }
+  function setAttr(el, k, v) { if (el.getAttribute(k) !== v) el.setAttribute(k, v); }
+  function setStyle(el, k, v) { if (el.style[k] !== v) el.style[k] = v; }
   function dashRender(now) {
-    var graphs = now >= dashGraphNext;
+    var graphs = now >= dashGraphNext, dt = Math.max(0, (now - dashFrameT) / 1000);
+    dashFrameT = now;
     if (graphs) dashGraphNext = now + 2000;
     for (var i = 0; i < dashTiles.length; i++) {
       var t = dashTiles[i], d = t.d, v;
       if (d.type === "group") {
         for (var j = 0; j < d.rows.length; j++) {
-          var rw = d.rows[j], rv = srcVal(rw.src);
+          var rw = d.rows[j], rv = dispVal(rw.src, now, dt);
           setText(t.vals[j], fmtVal(rw, rv));
-          t.bars[j].style.width = (typeof rv === "number" ? frac01(rv, rw.min, rw.max) * 100 : 0).toFixed(1) + "%";
+          setStyle(t.bars[j], "width", (typeof rv === "number" ? frac01(rv, rw.min, rw.max) * 100 : 0).toFixed(1) + "%");
         }
         continue;
       }
-      v = srcVal(d.src);
+      v = dispVal(d.src, now, dt);
       var num = typeof v === "number", txt = fmtVal(d, v);
       setText(t.val, txt);
       t.val.classList.toggle("na", !num);
       if (d.type === "num") t.el.classList.toggle("short", txt.length <= 2);   // Gang: große Ziffer
       if (d.type === "gauge") {
         var f = num ? frac01(v, d.min, d.max) : 0;
-        t.fill.setAttribute("stroke-dasharray", (f * 100).toFixed(1) + " 200");
-        t.fill.style.opacity = f > 0.004 ? "1" : "0";
+        setAttr(t.fill, "stroke-dasharray", (f * 100).toFixed(1) + " 200");
+        setStyle(t.fill, "opacity", f > 0.004 ? "1" : "0");
         t.fill.classList.toggle("hot", num && ((d.red != null && v >= d.red) || (d.redLow != null && v <= d.redLow)));
       } else if (d.type === "graph") {
         t.el.classList.toggle("warn", num && d.warn != null && v >= d.warn);
@@ -2954,8 +3010,11 @@ input[type=range]:disabled { opacity: 0.6; }
         }
       }
     }
-    dashStatus(now);
-    if (land.on) landBar(now);
+    if (now >= dashNext) {   // Text oben: viermal pro Sekunde reicht
+      dashNext = now + 250;
+      dashStatus(now);
+      if (land.on) landBar(now);
+    }
   }
 
   /* ---- Übersicht: alle Anzeigen auf einem Bildschirm ----
